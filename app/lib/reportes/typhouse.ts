@@ -56,6 +56,8 @@ export type ExtraDirecto = {
      NO suman a las ventas directas ni al ROAS (Pedro 20-nov-2026). */
   canales?: { etiqueta: string; soles: number }[]
   canalesAt?: string
+  /* Marca sin tienda web (Mil Ideas): el embudo no muestra la capa Shopify. */
+  sinWeb?: boolean
   publicado?: boolean
   fuenteMeta?: 'auto' | 'manual' | 'pendiente'
   actualizadoAt?: string

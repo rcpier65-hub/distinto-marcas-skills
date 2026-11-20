@@ -60,10 +60,16 @@ function conversaciones(f: any): number {
   return Number((f.actions ?? []).find((a: any) => a.action_type === ACCION_WPP)?.value ?? 0)
 }
 
-export async function resumenMesMeta(mes: string): Promise<ResumenMeta | null> {
+/* Qué campañas cuentan para cada marca (misma cuenta TEAM LITTLE JOE). Pedro
+   20-nov-2026: «C1 | INTERACCIÓN» es Little Joe; las de Mil Ideas son de Mil Ideas. */
+export type FiltroCampana = (nombre: string) => boolean
+export const SOLO_LITTLE_JOE: FiltroCampana = (n) => !EXCLUIR.test(n)
+export const SOLO_MIL_IDEAS: FiltroCampana = (n) => EXCLUIR.test(n)
+
+export async function resumenMesMeta(mes: string, filtro: FiltroCampana = SOLO_LITTLE_JOE): Promise<ResumenMeta | null> {
   const token = await tokenMeta()
   if (!token) return null
-  const campanas = (await insights('campaign', mes, token)).filter((c) => !EXCLUIR.test(c.campaign_name ?? ''))
+  const campanas = (await insights('campaign', mes, token)).filter((c) => filtro(String(c.campaign_name ?? '')))
   const res: ResumenMeta = { gastoUsd: 0, gastoWhatsAppUsd: 0, leads: 0, topAnuncios: [] }
   for (const c of campanas) {
     const gasto = Number(c.spend ?? 0)
@@ -72,7 +78,7 @@ export async function resumenMesMeta(mes: string): Promise<ResumenMeta | null> {
     res.leads += conv
     if (conv > 0) res.gastoWhatsAppUsd += gasto
   }
-  const anuncios = (await insights('ad', mes, token)).filter((a) => !EXCLUIR.test(a.campaign_name ?? ''))
+  const anuncios = (await insights('ad', mes, token)).filter((a) => filtro(String(a.campaign_name ?? '')))
   res.topAnuncios = anuncios
     .map((a) => ({ nombre: String(a.ad_name ?? 'Anuncio'), conversaciones: conversaciones(a), gasto: Number(a.spend ?? 0) }))
     .filter((a) => a.conversaciones > 0)

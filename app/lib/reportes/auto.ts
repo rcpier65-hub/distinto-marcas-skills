@@ -9,10 +9,18 @@ import 'server-only'
 import { guardarMesDb, leerMesesDb } from './db'
 import { DATA_MENSUAL, type MesRaw } from './typhouse'
 import { resumenMesShopify, shopifyConfigurado } from '@/lib/integrations/shopify'
-import { resumenMesMeta } from '@/lib/integrations/meta-ads'
+import { resumenMesMeta, SOLO_LITTLE_JOE, SOLO_MIL_IDEAS, type FiltroCampana } from '@/lib/integrations/meta-ads'
 import { tipoCambioSunatMes } from '@/lib/integrations/tipo-cambio'
 
 export const SLUG_REPORTE_DIRECTO = 'little-joe'
+
+/* Marcas con reporte automático. Little Joe y Mil Ideas comparten la cuenta de
+   Facebook Ads; se separan por campaña. Mil Ideas no tiene Shopify. */
+export const REPORTES_DIRECTOS: Record<string, { shopify: boolean; campanas: FiltroCampana }> = {
+  'little-joe': { shopify: true, campanas: SOLO_LITTLE_JOE },
+  'mil-ideas': { shopify: false, campanas: SOLO_MIL_IDEAS },
+}
+const SIN_SHOPIFY = { pedidos: 0, ingreso: 0, nuevos: 0, recurrentes: 0, topProductos: [] as { nombre: string; unidades: number; soles: number }[] }
 
 export async function mesExistente(slug: string, mes: string): Promise<MesRaw | null> {
   const db = await leerMesesDb()
@@ -24,10 +32,11 @@ export async function generarMesDirecto(slug: string, mes: string, opts: { publi
   const prev = await mesExistente(slug, mes)
   const x = prev?.extra ?? {}
 
-  if (!shopifyConfigurado()) throw new Error('Shopify no está configurado')
+  const conf = REPORTES_DIRECTOS[slug] ?? REPORTES_DIRECTOS[SLUG_REPORTE_DIRECTO]
+  if (conf.shopify && !shopifyConfigurado()) throw new Error('Shopify no está configurado')
   const [shop, meta, tc] = await Promise.all([
-    resumenMesShopify(mes),
-    resumenMesMeta(mes).catch((e) => { avisos.push(String(e?.message ?? e)); return null }),
+    conf.shopify ? resumenMesShopify(mes) : Promise.resolve(SIN_SHOPIFY),
+    resumenMesMeta(mes, conf.campanas).catch((e) => { avisos.push(String(e?.message ?? e)); return null }),
     tipoCambioSunatMes(mes),
   ])
   if (!meta && x.fuenteMeta !== 'manual') avisos.push('Facebook Ads: falta conectar el token; carga la inversión y los leads a mano.')
@@ -49,6 +58,7 @@ export async function generarMesDirecto(slug: string, mes: string, opts: { publi
     extra: {
       ...x,
       formato: 'directo',
+      sinWeb: !conf.shopify,
       gastoWhatsAppUsd: meta?.gastoWhatsAppUsd ?? (usarMetaPrevio ? x.gastoWhatsAppUsd ?? null : null),
       nuevos: shop.nuevos,
       recurrentes: shop.recurrentes,
@@ -90,6 +100,13 @@ export function mesEnCursoLima(): string {
 const enVuelo = new Map<string, Promise<unknown>>()
 
 /** Regenera el mes en curso si sus datos tienen más de `maxEdadMs`. No lanza. */
+/** Refresca el mes en curso de todas las marcas con reporte automático. */
+export async function refrescarTodosEnCurso(maxEdadMs = 10 * 60_000) {
+  const slugs = Object.keys(REPORTES_DIRECTOS)
+  const r = await Promise.all(slugs.map((s) => refrescarMesEnCurso(s, maxEdadMs)))
+  return Object.fromEntries(slugs.map((s, i) => [s, r[i]]))
+}
+
 export async function refrescarMesEnCurso(slug = SLUG_REPORTE_DIRECTO, maxEdadMs = 10 * 60_000): Promise<{ refrescado: boolean; avisos: string[]; error?: string }> {
   const mes = mesEnCursoLima()
   const prev = await mesExistente(slug, mes).catch(() => null)

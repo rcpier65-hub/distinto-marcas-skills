@@ -144,7 +144,7 @@ export function ReporteMarcaView({ nombre, meses, modo = 'equipo', onGuardarVent
       {m.mes === enCurso && (
         <p className="flex items-center gap-2 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 no-imprimir">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-          Mes en curso: Shopify y Facebook se actualizan solos cada 30 min{m.raw.extra?.actualizadoAt ? ` (última: ${new Date(m.raw.extra.actualizadoAt).toLocaleString('es-PE', { timeZone: 'America/Lima', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}. Se compara contra el mes anterior completo.
+          Mes en curso: {m.raw.extra?.sinWeb ? 'Facebook se actualiza solo' : 'Shopify y Facebook se actualizan solos'} cada 30 min{m.raw.extra?.actualizadoAt ? ` (última: ${new Date(m.raw.extra.actualizadoAt).toLocaleString('es-PE', { timeZone: 'America/Lima', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}. Se compara contra el mes anterior completo.
         </p>
       )}
       {modo === 'equipo' && !m.publicado && (
@@ -208,7 +208,7 @@ export function ReporteMarcaView({ nombre, meses, modo = 'equipo', onGuardarVent
           <Titulo icon={<ShoppingBag className="w-4 h-4" />} color={AZUL} info={ex.mezcla}>Ventas por canal</Titulo>
           <Mezcla m={m} />
           <div className="grid grid-cols-2 gap-2.5 mt-4">
-            <Dato label="Web (Shopify)" info={ex.web} valor={soles(m.solesWeb)} sub={`${num(m.pedidosWeb)} pedidos`} />
+            {!m.raw.extra?.sinWeb && <Dato label="Web (Shopify)" info={ex.web} valor={soles(m.solesWeb)} sub={`${num(m.pedidosWeb)} pedidos`} />}
             <Dato label="WhatsApp" info={ex.whatsapp} valor={soles(m.solesWhatsApp)} sub={m.pedidosWhatsApp != null ? `${num(m.pedidosWhatsApp)} pedidos` : undefined} pendiente={m.pendienteCliente} />
           </div>
         </Tarjeta>
@@ -311,17 +311,18 @@ const ANIM = `
    WhatsApp, con el total de pedidos y soles al costado. */
 function Embudo({ m, prev }: { m: MesDirecto; prev: MesDirecto | null }) {
   const ex = explicar(m)
+  const sinWeb = !!m.raw.extra?.sinWeb
   const etapas = [
     { v: m.leads as number | null, t: 'Conversaciones WhatsApp', bg: 'linear-gradient(90deg,#6366f1,#7170ff)', w1: 94, w2: 76, p: prev?.leads ?? null, pend: m.fuenteMeta === 'pendiente' },
-    { v: m.pedidosWeb as number | null, t: 'Pedidos web · Shopify', bg: 'linear-gradient(90deg,#2563eb,#3b82f6)', w1: 76, w2: 59, p: prev?.pedidosWeb ?? null, pend: false },
-    { v: m.pedidosWhatsApp, t: 'Pedidos WhatsApp', bg: 'linear-gradient(90deg,#16a34a,#22c55e)', w1: 59, w2: 43, p: prev?.pedidosWhatsApp ?? null, pend: m.pendienteCliente },
+    ...(sinWeb ? [] : [{ v: m.pedidosWeb as number | null, t: 'Pedidos web · Shopify', bg: 'linear-gradient(90deg,#2563eb,#3b82f6)', w1: 76, w2: 59, p: prev?.pedidosWeb ?? null, pend: false }]),
+    { v: m.pedidosWhatsApp, t: 'Pedidos WhatsApp', bg: 'linear-gradient(90deg,#16a34a,#22c55e)', w1: sinWeb ? 76 : 59, w2: 43, p: prev?.pedidosWhatsApp ?? null, pend: m.pendienteCliente },
   ]
   return (
     <section className="rounded-[22px] border border-slate-200/80 bg-white p-5 sm:p-7 shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
       <div className="text-center mb-5">
         <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#7170ff] inline-flex items-center gap-1.5">Embudo de ventas <InfoTip lineas={ex.embudo} /></div>
         <div className="text-[20px] font-bold text-slate-900 mt-0.5">{labelMes(m.mes)}</div>
-        <div className="text-[13px] text-slate-500 mt-0.5">Facebook Ads (WhatsApp) + Shopify</div>
+        <div className="text-[13px] text-slate-500 mt-0.5">{sinWeb ? 'Facebook Ads (WhatsApp)' : 'Facebook Ads (WhatsApp) + Shopify'}</div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-[1fr_170px] items-center gap-6">
         <div className="flex flex-col items-center gap-1.5">

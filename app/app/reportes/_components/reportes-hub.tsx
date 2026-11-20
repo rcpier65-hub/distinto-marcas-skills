@@ -15,7 +15,7 @@ import { PautaHistorial } from '@/components/reportes/pauta-historial'
 import type { MesPauta } from '@/lib/pauta/historial'
 
 /* Marcas con reporte DIRECTO automático (Shopify + Facebook). */
-const DIRECTO = new Set(['little-joe'])
+const DIRECTO = new Set(['little-joe', 'mil-ideas'])
 
 export type ReporteHubItem = { slug: string; nombre: string; meses: MesReporte[] }
 export type MarcaChip = { slug: string; nombre: string; emoji: string | null }
