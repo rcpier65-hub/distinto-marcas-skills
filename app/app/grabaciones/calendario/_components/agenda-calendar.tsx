@@ -154,12 +154,15 @@ export function AgendaCalendar({ vista, desde, eventos, marcas, hoy, esDirector,
      cuanto llega la versión guardada, el cambio optimista deja de aplicar. */
   const [movidos, setMovidos] = useState<Record<string, { m: Movimiento; fecha: string; hora: string | null }>>({})
   const clave = (e: AgendaEvento) => `${e.tipo}-${e.id}`
-  const eventosVivos = useMemo(() => eventos.map((e) => {
+  /* Cancelados no se muestran en la agenda (Pedro 23-nov-2026: "cuando pongo
+     cancelar grabación debe eliminarse de la grilla"). Siguen en la base. */
+  const activos = useMemo(() => eventos.filter((e) => !CANCELADO.has((e.estado ?? '').toLowerCase())), [eventos])
+  const eventosVivos = useMemo(() => activos.map((e) => {
     const o = movidos[clave(e)]
     return o && o.fecha === e.fecha && o.hora === e.hora
       ? { ...e, fecha: o.m.fecha, hora: o.m.hora, duracionMin: o.m.duracionMin }
       : e
-  }), [eventos, movidos])
+  }), [activos, movidos])
 
   async function mover(e: AgendaEvento, m: Movimiento) {
     const k = clave(e)
@@ -193,13 +196,13 @@ export function AgendaCalendar({ vista, desde, eventos, marcas, hoy, esDirector,
   }
 
   const counts = useMemo(() => ({
-    grabacion:   eventos.filter((e) => e.tipo === 'grabacion').length,
-    reunion:     eventos.filter((e) => e.tipo === 'reunion').length,
-    publicacion: eventos.filter((e) => e.tipo === 'publicacion').length,
-    fecha:       eventos.filter((e) => e.tipo === 'fecha').length,
-    diseno:      eventos.filter((e) => e.tipo === 'diseno').length,
-    gcal:        eventos.filter((e) => e.tipo === 'gcal').length,
-  }), [eventos])
+    grabacion:   activos.filter((e) => e.tipo === 'grabacion').length,
+    reunion:     activos.filter((e) => e.tipo === 'reunion').length,
+    publicacion: activos.filter((e) => e.tipo === 'publicacion').length,
+    fecha:       activos.filter((e) => e.tipo === 'fecha').length,
+    diseno:      activos.filter((e) => e.tipo === 'diseno').length,
+    gcal:        activos.filter((e) => e.tipo === 'gcal').length,
+  }), [activos])
 
   const filtrados = useMemo(() => eventosVivos.filter((e) => {
     if (!tipos[e.tipo]) return false
