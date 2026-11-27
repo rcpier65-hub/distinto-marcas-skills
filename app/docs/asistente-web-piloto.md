@@ -84,3 +84,26 @@ falsificadas, RLS, notas privadas, paginación, totales, Origin y acceso al bot�
 No se habilita automáticamente ninguna marca. Sigue pendiente validar respuestas
 reales tras resolver el saldo de la API; no se compran créditos ni se modifican
 las tiendas de clientes en este cambio.
+
+### Verificación y publicación de supervisión
+
+- Publicado en VPS: `e5d44861522addc4c3fc2254781d6611122e5137`, basado en
+  `6887b1a`. La producción se verificó sin cambios antes de la promoción.
+- Compilación y TypeScript pasan. Lint de código nuevo sin errores; permanecen
+  dos errores previos de efectos en AppShell/Sidebar y cuatro previos de comillas
+  en Settings, fuera de las líneas modificadas.
+- Integración local y candidato VPS aprobados: dos clientes de una marca,
+  28 solicitudes paginadas, notas internas, totales exactos, propietario,
+  denegación del equipo/clientes, intento de cookie falsificada, Origin y RLS.
+  Sin llamadas IA ni mensajes externos.
+- Chromium en producción con la cuenta Pedro: panel de las 17 marcas, botón
+  flotante en Finanzas, acceso móvil 390×844 a Mil Ideas, escritorio 1365×950,
+  cinco assets y `/api/version` correctos. Sin errores JS ni desborde móvil.
+- TypHouse y Mil Ideas conservan enabled=false, cero solicitudes y consumo cero.
+  Eliminados usuarios, marcas, solicitudes y notas de prueba. Las sesiones
+  temporales del propietario se cerraron con alcance local, sin cerrar las
+  sesiones habituales de Pedro.
+- Imagen: `distinto-agencia:admin-e5d4486`; retorno:
+  `distinto-agencia:before-chat-admin-6887b1a`. Compose, tres redes, secretos,
+  límites y demás aplicaciones del servidor intactos. Candidato retirado.
+- Evidencias locales: `output/asistente-web-supervision-nov27/`.
