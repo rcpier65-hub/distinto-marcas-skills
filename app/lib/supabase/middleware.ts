@@ -27,6 +27,7 @@ export async function updateSession(request: NextRequest) {
     p.startsWith('/tiktok/') || p === '/api/tiktok/callback' ||   // conexión TikTok (state/firma propios)
     ['/funciones', '/integraciones', '/privacidad', '/terminos', '/eliminar-datos'].includes(p.replace(/\/$/, '')) || p.startsWith('/recursos') || p.startsWith('/api/recursos/') || p.startsWith('/legal/') || p.startsWith('/agencia/') ||   // sitio público
     p === '/reservar/diagnostico' || p === '/api/reservas' || p === '/api/reservas/disponibilidad' ||
+    p === '/api/integraciones/crecefacil-agenda' || // narrow HMAC-authenticated booking bridge
     p === '/api/version' ||
     p.startsWith('/api/cron') ||
     p.startsWith('/api/v1') ||
