@@ -8,6 +8,7 @@ import { requireUser } from '@/lib/auth/get-user'
 import { createServiceClient } from '@/lib/supabase/service'
 import { getClienteActual } from '@/lib/cliente/get-cliente'
 import { ClientePortalView, type PubCliente } from './_components/cliente-portal-view'
+import { WebAssistant } from '@/components/web-assistant/chat'
 import { loadClientBrandSpace } from '@/lib/cliente/brand-space'
 
 export const dynamic = 'force-dynamic'
@@ -309,6 +310,7 @@ export default async function ClientePortalPage() {
   const pubsConDisenos = [...porId.values()]
 
   return (
+    <>
     <ClientePortalView
       key={cliente.marcaId}
       brandSpace={brandSpace}
@@ -338,5 +340,7 @@ export default async function ClientePortalPage() {
       reporteNombre={brandSpace.report?.name ?? null}
       reporteMeses={brandSpace.report?.months ?? null}
     />
+    <WebAssistant key={`assistant-${cliente.marcaId}`} brandId={cliente.marcaId} />
+    </>
   )
 }

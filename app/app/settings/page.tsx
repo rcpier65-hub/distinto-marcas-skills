@@ -79,6 +79,7 @@ export default async function SettingsPage() {
         </CardContent>
       </Card>
 
+      <Card><CardHeader><CardTitle>Asistente web · Piloto</CardTitle></CardHeader><CardContent><p className="mb-3 text-sm text-muted-foreground">Prueba solicitudes del cliente y controla su cupo mensual.</p><Link href="/settings/asistente-web" className="font-medium text-violet-600">Abrir piloto del asistente →</Link></CardContent></Card>
       <Card><CardHeader><CardTitle>Meta — Ads, Facebook e Instagram</CardTitle></CardHeader><CardContent><p className="mb-3 text-sm text-muted-foreground">Una conexión para la agencia. Selecciona las cuentas que consulta cada marca.</p><Link href="/settings/meta" className="font-medium text-violet-600">Administrar conexión de Meta →</Link></CardContent></Card>
       {/* LOGOS de marca — Pedro pega aquí URLs de Drive */}
       <Card>
