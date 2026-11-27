@@ -1,4 +1,5 @@
 import 'server-only'
+import {isWebAssistantOwner} from './access'
 import {createHash} from 'node:crypto'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {getUser} from '@/lib/auth/get-user'
@@ -45,7 +46,7 @@ export async function webActor(brandId:string) {
   const service=db()
   const team=await service.from('team_members').select('email,activo').eq('auth_user_id',user.id).maybeSingle()
   checkDB(team.error)
-  const owner=team.data?.activo===true && team.data.email?.toLowerCase()==='pedro@agenciadistinto.com'
+  const owner=isWebAssistantOwner(team.data)
   if(team.data && !owner) throw new WebAssistantError('forbidden',403)
   if(!owner) {
     const link=await service.from('marca_clientes').select('marca_id').eq('auth_user_id',user.id).eq('marca_id',brandId).maybeSingle()
@@ -147,13 +148,17 @@ export async function setEnabled(a:WebActor,enabled:boolean) {
   const result=await a.service.from('web_assistant_brands').update({enabled,updated_at:new Date().toISOString()}).eq('brand_id',a.brand.id)
   checkDB(result.error)
 }
-export async function ownerPilotBrands() {
+export async function ownerWebActor() {
   const user=await getUser()
   if(!user) throw new WebAssistantError('unauthorized',401)
   const service=db()
   const {data,error}=await service.from('team_members').select('email,activo').eq('auth_user_id',user.id).maybeSingle()
   checkDB(error)
-  if(!data?.activo || data.email?.toLowerCase()!=='pedro@agenciadistinto.com') throw new WebAssistantError('forbidden',403)
+  if(!isWebAssistantOwner(data)) throw new WebAssistantError('forbidden',403)
+  return {service,userId:user.id}
+}
+export async function ownerPilotBrands() {
+  const {service}=await ownerWebActor()
   const rows=await service.from('web_assistant_brands').select('brand_id,enabled,marcas!inner(id,nombre,slug)')
   checkDB(rows.error)
   return rows.data??[]

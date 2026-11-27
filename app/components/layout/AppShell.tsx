@@ -23,6 +23,7 @@ import { RealtimeBridge } from '@/lib/realtime/realtime-bridge'
 import { IsotipoDistinto } from '@/components/brand/isotipo-distinto'
 import { NotificationBell } from './NotificationBell'
 import { PendientesFlotantes } from './PendientesFlotantes'
+import { OwnerWebChatsLauncher } from '@/components/web-assistant/admin'
 import { ChatFlotante } from './ChatFlotante'
 import { SonidosBridge } from './SonidosBridge'
 import { AvisoReunion } from './AvisoReunion'
@@ -49,6 +50,7 @@ type Props = {
   permisos?: PermisosSimple
   emailActivo?: string | null
   notificaciones?: Notificacion[]
+  webAssistantOwner?: boolean
 }
 
 /* Mapeo path → título humano para el topbar móvil. Si no matchea,
@@ -79,7 +81,7 @@ function getPageTitle(pathname: string | null): string {
   return titles[seg] ?? (seg ? seg.charAt(0).toUpperCase() + seg.slice(1) : 'Distinto')
 }
 
-export function AppShell({ children, marcas, permisos, emailActivo, notificaciones = [] }: Props) {
+export function AppShell({ children, marcas, permisos, emailActivo, notificaciones = [], webAssistantOwner = false }: Props) {
   const pathname = usePathname()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -175,6 +177,7 @@ export function AppShell({ children, marcas, permisos, emailActivo, notificacion
         <div className={`mk-sidebar-wrap ${drawerOpen ? 'mk-sidebar-open' : ''}`}>
           <Sidebar
             onOpenPalette={() => { setPaletteOpen(true); setDrawerOpen(false) }}
+            webAssistantOwner={webAssistantOwner}
             marcas={marcas}
             permisos={permisos}
             emailActivo={emailActivo}
@@ -192,6 +195,7 @@ export function AppShell({ children, marcas, permisos, emailActivo, notificacion
       {/* Chat interno del equipo (burbuja flotante abajo a la derecha). */}
       {!brandCanvas && !creativeReview && !financeWorkspace && <div className={brandWorkspace ? "st-brand-chat" : undefined}><ChatFlotante /></div>}
       {!brandCanvas && !creativeReview && !financeWorkspace && permisos?.email && <PendientesFlotantes key={permisos.email} usuario={permisos.email} compact={brandWorkspace} />}
+      {webAssistantOwner && !brandCanvas && !creativeReview && <OwnerWebChatsLauncher finance={financeWorkspace} />}
       <SonidosBridge />
       {/* "¿Transcribimos?" cuando empieza una reunión (estilo Granola). */}
       {!brandCanvas && <AvisoReunion />}

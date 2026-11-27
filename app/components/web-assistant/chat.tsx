@@ -12,7 +12,7 @@ function errorLabel(r:RequestRow) {
   return ''
 }
 
-export function WebAssistant({brandId,embedded=false}:{brandId:string;embedded?:boolean}) {
+export function WebAssistant({brandId,embedded=false,onVisibilityChange}:{brandId:string;embedded?:boolean;onVisibilityChange?:()=>void}) {
   const [state,setState]=useState<PilotState|null>(null),[open,setOpen]=useState(false)
   const [error,setError]=useState(''),[text,setText]=useState(''),[busy,setBusy]=useState(false)
   const [parent,setParent]=useState<string|null>(null),[selected,setSelected]=useState<string|null>(null)
@@ -42,6 +42,7 @@ export function WebAssistant({brandId,embedded=false}:{brandId:string;embedded?:
       const r=await fetch('/api/cliente/asistente-web',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,brandId})})
       const data=await r.json();if(!r.ok)throw new Error(data.error||'No se pudo completar la operación.')
       setState(data)
+      if(body.action==='toggle')onVisibilityChange?.()
       if(body.action==='message'){
         setText('');setRetry(null);setSelected(String(body.requestId))
         const item=data.requests.find((r:RequestRow)=>r.id===body.requestId)

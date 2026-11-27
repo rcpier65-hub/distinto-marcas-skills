@@ -13,6 +13,7 @@ import { getClienteActual } from '@/lib/cliente/get-cliente'
 import { getUser } from '@/lib/auth/get-user'
 import { getNotificaciones, type Notificacion } from '@/lib/notificaciones/get-notificaciones'
 import Loading from './loading'
+import { isWebAssistantOwner } from '@/lib/web-assistant/access'
 import './globals.css'
 
 /* Inter Tight — la fuente signature de Linear. Sustituye Geist Sans.
@@ -109,7 +110,7 @@ async function SessionShell({ children }: { children: React.ReactNode }) {
       }
     : null
 
-  return <AppShell marcas={marcas} permisos={permisosSimple} emailActivo={emailActivo} notificaciones={notificaciones}>{children}</AppShell>
+  return <AppShell webAssistantOwner={isWebAssistantOwner(permisos?.member)} marcas={marcas} permisos={permisosSimple} emailActivo={emailActivo} notificaciones={notificaciones}>{children}</AppShell>
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

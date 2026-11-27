@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { Wallet, ReceiptText } from 'lucide-react'
+import { Wallet, ReceiptText, MessagesSquare } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import React, { useEffect, useState } from 'react'
 import { MARCAS_NAV, type MarcaNav } from '@/lib/mock-marcas'
@@ -58,9 +58,10 @@ type Props = {
   permisos?: PermisosSimple
   emailActivo?: string | null
   notificaciones?: Notificacion[]
+  webAssistantOwner?: boolean
 }
 const STORAGE_KEY = 'mk:sidebar:sections'
-export function Sidebar({ onOpenPalette, marcas = MARCAS_NAV, permisos, emailActivo, notificaciones = [] }: Props) {
+export function Sidebar({ onOpenPalette, marcas = MARCAS_NAV, permisos, emailActivo, notificaciones = [], webAssistantOwner = false }: Props) {
   const esCEO = !permisos || permisos.rolBase === 'director'
   const puedeGestionarMarcas =
     !permisos || (permisos.modulos.marcas?.puede_crear ?? (permisos.rolBase === 'director' || permisos.rolBase === 'admin'))
@@ -180,6 +181,7 @@ export function Sidebar({ onOpenPalette, marcas = MARCAS_NAV, permisos, emailAct
           onToggle={() => setOpenSections((s) => ({ ...s, workspace: !s.workspace }))}
         >
           <NavItem href="/inicio" icon={<HomeIcon />} label="Inicio" active={isActive('/inicio') || isActive('/cockpit')} shortcut="1" />
+          {webAssistantOwner && <NavItem href="/settings/asistente-web" icon={<MessagesSquare size={16}/>} label="Chats de clientes" active={isActive('/settings/asistente-web')} />}
           {esPedro && (
             <NavItem href="/planes" icon={<PlanesIcon />} label="Planes" active={isActive('/planes')} shortcut="P" />
           )}

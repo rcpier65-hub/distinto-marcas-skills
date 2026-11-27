@@ -51,3 +51,36 @@ Fuentes oficiales: https://developers.openai.com/api/docs/models/gpt-6.1-terra y
 - Se compiló localmente y se reemplazó `.next` sobre la imagen Linux exacta vigente, preservando dependencias, entorno, compose, recursos y las tres redes. Candidato privado 127.0.0.1:8137 comprobado antes de promover. Imagen anterior conservada como `distinto-agencia:before-web-pilot-48eaf49`; nueva `distinto-agencia:pilot-6887b1a`.
 - Versión pública `/api/version` = `6887b1a`. Login, panel de propietario, seis chunks, API autenticada y bloqueo de otra marca comprobados después de publicar. Los dos pilotos reales siguen **desactivados para clientes**, cupo 100.000 y uso cero al verificar.
 - Cuentas, marcas y solicitudes ficticias retiradas; se cerraron exclusivamente las sesiones de prueba. No se enviaron mensajes, invitaciones ni correos a clientes. No hubo cambios en sitios públicos, productos o credenciales.
+
+## Supervisión de Pedro — 27 de noviembre
+
+La cuenta activa `pedro@agenciadistinto.com` tiene un botón flotante **Chats de
+clientes**, también en Finanzas, y un acceso en el menú. No depende de que
+exista un chat previo ni de habilitar el piloto para los clientes. La identidad
+se comprueba contra el miembro autenticado y activo en cada API; no se amplió
+el acceso a otros directores, al equipo ni a Nayeli por tener Finanzas.
+
+`/settings/asistente-web` reúne todas las marcas activas. TypHouse y Mil Ideas
+mantienen sus pilotos; las demás aparecen como no configuradas. El resumen
+muestra solicitudes, última actividad, pendientes de agencia y consumo mensual
+exacto (incluidas reservas). Las conversaciones incluyen todos los usuarios de
+la marca, con autor, pedido, respuesta y antes/después; se paginan de 25 en 25.
+Las pruebas de Pedro se distinguen del trabajo del cliente.
+
+El seguimiento interno permite Pendiente / En revisión / Resuelta y una nota,
+con autor y fecha en `web_assistant_reviews`. No envía mensajes ni aplica la
+propuesta. Esta tabla y la función de resumen son privadas, RLS y privilegios
+solo para service_role. El API del cliente conserva su historial individual y
+no entrega notas internas. La autorización y las decisiones de borrador del
+piloto permanecen sin cambios.
+
+Migración aditiva: `20261127130000_web_assistant_supervision.sql`.
+Prueba reproducible: `node scripts/test-web-assistant-admin.mjs` desde `app/`,
+con `TEST_BASE_URL` opcional. Usa dos usuarios y una marca desechables; genera
+una sesión temporal del propietario sin enviar correo y la cierra con alcance
+local. No invoca la IA. Verifica aislamiento, denegación del equipo, cookies
+falsificadas, RLS, notas privadas, paginación, totales, Origin y acceso al botón.
+
+No se habilita automáticamente ninguna marca. Sigue pendiente validar respuestas
+reales tras resolver el saldo de la API; no se compran créditos ni se modifican
+las tiendas de clientes en este cambio.
