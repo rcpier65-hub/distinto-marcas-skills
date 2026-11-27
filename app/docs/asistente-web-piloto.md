@@ -41,3 +41,13 @@ Mutaciones con Origin y cuerpo limitado a 16 KB; esquema estricto, sin parámetr
 El 27-nov-2026 la API configurada lista modelos, pero generar devuelve HTTP 429, tipo `insufficient_quota`, código `credit_balance_exhausted` («no credits remaining»). No se compró saldo ni se cambiaron credenciales. Las diez pruebas reales de calidad y consumo quedan pendientes hasta resolverlo. Los clientes no deben recibir un asistente anunciado como operativo antes de completar esa verificación.
 
 Fuentes oficiales: https://developers.openai.com/api/docs/models/gpt-6.1-terra y https://developers.openai.com/api/docs/guides/structured-outputs.
+
+## Publicación verificada
+
+- Código publicado: `6887b1a787786443c8072352e60e26cb8565a4af`, basado en el vigente `48eaf49`. Rama `codex/cliente-asistente-web-nov27`, checkout aislado `cliente-asistente-web-work`; se incorporó también la nota de continuidad del puente de agenda del commit posterior `e132ee6`.
+- Build Next/TypeScript, lint de archivos nuevos y middleware, y pruebas puras aprobados. Diez respuestas **simuladas** pasaron el recorrido de propuestas/preguntas/derivación. No se confunden con diez evaluaciones reales de IA.
+- Integración en Supabase del VPS: sesión, otra marca, RLS, Origin, controles del propietario, reserva concurrente, idempotencia, cuota mensual, pausa y resultado incierto. Aplicación a borrador, reintento sin duplicación, versión obsoleta y descarte verificados.
+- Navegador Chromium real, cliente y propietario: escritorio y móvil 390×844, sin errores de página ni desborde horizontal. El formulario del cliente queda en el pie del panel. Evidencias en `output/asistente-web-piloto-nov27/` de la carpeta de trabajo principal.
+- Se compiló localmente y se reemplazó `.next` sobre la imagen Linux exacta vigente, preservando dependencias, entorno, compose, recursos y las tres redes. Candidato privado 127.0.0.1:8137 comprobado antes de promover. Imagen anterior conservada como `distinto-agencia:before-web-pilot-48eaf49`; nueva `distinto-agencia:pilot-6887b1a`.
+- Versión pública `/api/version` = `6887b1a`. Login, panel de propietario, seis chunks, API autenticada y bloqueo de otra marca comprobados después de publicar. Los dos pilotos reales siguen **desactivados para clientes**, cupo 100.000 y uso cero al verificar.
+- Cuentas, marcas y solicitudes ficticias retiradas; se cerraron exclusivamente las sesiones de prueba. No se enviaron mensajes, invitaciones ni correos a clientes. No hubo cambios en sitios públicos, productos o credenciales.
