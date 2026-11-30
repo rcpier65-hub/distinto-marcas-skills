@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
+import { readFile } from 'node:fs/promises'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
 
 registerHooks({ resolve(specifier, context, next) {
   try { return next(specifier, context) } catch (error) {
@@ -47,4 +50,41 @@ assert.equal(calendarAccess(ailyn).view, true)
 assert.equal(calendarAccess({ ...ailyn, activo: false }).view, false)
 assert.equal(calendarAccess(null).view, false)
 assert.equal(calendarAccess({ ...ailyn, permisos: { calendario: { acceso: false }, publicaciones: { acceso: true } } }).view, false)
-console.log('PASS JDH, agenda externa, legado, cancelación, fechas, duplicados, filtros y permisos independientes de edición')
+
+// Ejecutar el cargador real con proveedores simulados, sin sesiones ni escrituras.
+const source = await readFile(new URL('../lib/calendario/cargar-agenda.ts', import.meta.url), 'utf8')
+const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+let failMeetings = false
+const brand = { id: '25f7d1e5-edfd-4e8b-98de-c248b0466b7e', slug: 'jdh-outdoor', nombre: 'JDH Outdoor', color_calendario: '#3b82f6' }
+const tables = {
+  marcas: [brand, { id: 'otra', slug: 'otra', nombre: 'Otra marca' }],
+  marca_reuniones: [{ id: jdh.id, marca_id: brand.id, titulo: jdh.titulo, fecha_hora: '2026-11-30T21:00:00+00:00', estado: 'agendada', google_event_id: 'google-jdh' }],
+}
+const service = { from(table) {
+  const result = () => ({ data: tables[table] ?? [], error: table === 'marca_reuniones' && failMeetings ? { message: 'network unavailable' } : null })
+  const chain = new Proxy({}, { get: (_, key) => key === 'then' ? (resolve) => Promise.resolve(result()).then(resolve) : () => chain })
+  return chain
+} }
+const exported = {}
+runInNewContext(compiled, { exports: exported, Intl, Date, URL, console, require(name) {
+  if (name === 'server-only') return {}
+  if (name.includes('supabase/service')) return { createServiceClient: () => service }
+  if (name.includes('grabaciones/consultar')) return { consultarGrabaciones: async () => ({ ok: true, rows: [] }) }
+  if (name.includes('google-calendar')) return {
+    getGoogleCalendarStatus: async () => ({ connected: true, email: null }),
+    listCalendarEvents: async () => [{ id: 'google-jdh', summary: jdh.titulo, fecha: hoy, hora: '16:00', tipoAgenda: 'reunion' }],
+  }
+  throw new Error(`Unexpected dependency ${name}`)
+} })
+const agenda = await exported.cargarAgendaCalendario({ desde: hoy, hasta: '2026-12-30', marcasAcceso: null })
+assert.equal(agenda.eventos.filter(e => e.tipo === 'reunion').length, 1)
+assert.equal(reunionesInicio(agenda.eventos, [], hoy)[0].titulo, jdh.titulo)
+assert.equal(reunionesInicio(agenda.eventos, [], hoy)[0].hora, reuniones[1].hora)
+assert.equal(agenda.reunionesError, null)
+const restricted = await exported.cargarAgendaCalendario({ desde: hoy, hasta: hoy, marcasAcceso: ['otra'] })
+assert.equal(restricted.eventos.some(e => e.marcaSlug === 'jdh-outdoor'), false)
+assert.equal(restricted.marcasTodas.some(m => m.id === brand.id), false)
+failMeetings = true
+const failed = await exported.cargarAgendaCalendario({ desde: hoy, hasta: hoy, marcasAcceso: null })
+assert.match(failed.reunionesError, /No se pudieron actualizar/)
+console.log('PASS JDH desde el cargador real, deduplicación Google, aislamiento, error de carga, fechas, filtros y permisos (proveedores simulados)')
