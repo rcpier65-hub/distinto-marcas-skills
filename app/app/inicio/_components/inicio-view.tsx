@@ -7,6 +7,7 @@
    - Sidebar con hábitos del día (clickeables para marcar)
 */
 
+import { ReunionesRapidas } from './reuniones-rapidas'
 import { useState, useTransition, useRef, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -89,6 +90,7 @@ export type InicioData = {
   }>
   /* Reuniones de la agenda compartida y registros históricos de publicaciones. */
   reuniones: import('@/lib/inicio/reuniones').ReunionInicio[]
+  reunionesRapidas?: boolean
   reunionesError?: string | null
   /* Grabaciones próximas — Pedro: editor (Pieer) y CM (Lorena) deben
      ver aviso 'Tienes grabación el día X'. Ailyn no porque no graba.
@@ -397,6 +399,7 @@ export function InicioView({ data }: { data: InicioData }) {
             )}
           </div>
         </header>
+        {data.reunionesRapidas && <ReunionesRapidas key={JSON.stringify([data.reuniones, data.reunionesError])} reuniones={data.reuniones} errorInicial={data.reunionesError} />}
 
         {/* Acciones del encabezado — RESPONSIVE. Pedro 08-jul: en móvil el botón
             "Checklist de video" aplastaba el saludo/avatar → ahora va ABAJO,
@@ -626,8 +629,9 @@ export function InicioView({ data }: { data: InicioData }) {
             )}
             <TrabajoYReuniones
               tareas={data.tareasMias}
-              reuniones={data.reuniones}
-              reunionesError={data.reunionesError}
+              soloTareas={data.reunionesRapidas}
+              reuniones={data.reunionesRapidas ? [] : data.reuniones}
+              reunionesError={data.reunionesRapidas ? null : data.reunionesError}
               acento={acento}
               rolBase={data.rolBase}
             />
@@ -670,12 +674,14 @@ export function InicioView({ data }: { data: InicioData }) {
    Si ambas están vacías, muestra un empty-state amable.
    ==================================================================== */
 function TrabajoYReuniones({
+  soloTareas,
   tareas,
   reuniones,
   reunionesError,
   acento,
   rolBase,
 }: {
+  soloTareas?: boolean
   tareas: InicioData['tareasMias']
   reuniones: InicioData['reuniones']
   reunionesError?: string | null
@@ -694,6 +700,7 @@ function TrabajoYReuniones({
       tareas[0]?.modulo === 'comentarios' ? 'Comentarios por responder' :
       'Tu trabajo de hoy'
 
+  if (soloTareas && tareas.length === 0) return null
   if (tareas.length === 0 && reuniones.length === 0 && !reunionesError) {
     return (
       <section style={cardStyle}>

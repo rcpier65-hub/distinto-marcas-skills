@@ -11,7 +11,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { getCurrentMemberPermisos } from '@/lib/team/permisos-helper'
 import { getCalendarAccess } from '@/lib/calendario/access-server'
 import { correoCalendarioDe } from '@/lib/calendario/staff'
-import { contactoDesdeTexto, type ClienteNuevo } from '@/lib/reuniones/cliente-nuevo'
+import { contactoDesdeTexto, modalidadDesdeTexto, type ClienteNuevo } from '@/lib/reuniones/cliente-nuevo'
 import { ejecutarAgendarClienteNuevo } from '@/lib/calendario/agendar-cliente-nuevo'
 import { parseAgenda } from '@/lib/reuniones/parse-agenda'
 import { ejecutarAgendarGrabacion, ejecutarAgendarReunion } from '@/lib/calendario/agendar-web'
@@ -44,6 +44,7 @@ export type AgendaPreview =
       ok: true
       tipo: 'reunion' | 'grabacion'
       clienteNuevo: boolean
+      modalidad: 'virtual' | 'presencial' | null
       contacto: Pick<ClienteNuevo, 'nombre' | 'correo'>
       marcaId: string | null
       fecha: string | null   // YYYY-MM-DD
@@ -76,6 +77,7 @@ export async function interpretarAgenda(texto: string): Promise<AgendaPreview> {
     ok: true,
     tipo: parsed.tipo,
     clienteNuevo: !!parsed.clienteNuevo,
+    modalidad: modalidadDesdeTexto(t),
     contacto: contactoDesdeTexto(t),
     marcaId: marca?.id ?? null,
     fecha: parsed.fecha,

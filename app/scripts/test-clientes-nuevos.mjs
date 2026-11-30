@@ -38,6 +38,13 @@ assert.equal((await fallback.parseAgenda('reunión con cliente nuevo', [])).marc
 assert.deepEqual(contacto.contactoDesdeTexto('agenda cliente nuevo, nombre: Manuel, correo MANUEL@example.com'), { nombre: 'Manuel', correo: 'manuel@example.com' })
 const input = { solicitudId: '6d529f74-553d-42b2-a23a-381d87226355', cliente: { nombre: 'Manuel de prueba', correo: 'manuel@example.com', empresa: 'QA', telefono: '' }, fecha: '2026-12-08', hora: '15:00', durationMin: 45, titulo: 'Reunión inicial QA', notas: 'Prueba local', invitados: ['equipo@example.com'] }
 assert.equal(contacto.validarClienteNuevo(input), null)
+assert.equal(contacto.modalidadDesdeTexto('cliente nuevo presencial el 8 de diciembre'), 'presencial')
+assert.equal(contacto.modalidadDesdeTexto('reunión virtual por Meet'), 'virtual')
+assert.equal(contacto.modalidadDesdeTexto('reunión con cliente nuevo'), null)
+assert.equal(contacto.modalidadDesdeTexto('virtual o presencial'), null)
+assert.match(contacto.validarClienteNuevo({...input, modalidad:'presencial', ubicacion:' '}), /ubicación/)
+assert.match(contacto.validarClienteNuevo({...input, modalidad:'remota'}), /virtual o presencial/)
+
 assert.match(contacto.validarClienteNuevo({ ...input, cliente: { ...input.cliente, correo: 'invalido' } }), /correo/)
 assert.match(contacto.validarClienteNuevo({ ...input, fecha: '2026-02-30' }), /Fecha/)
 assert.match(contacto.validarClienteNuevo({ ...input, hora: '25:00' }), /Hora/)
@@ -54,7 +61,7 @@ class Client {
     } else if (sql.startsWith('select *')) return { rows: row ? [structuredClone(row)] : [] }
     else if (sql.startsWith('insert')) {
       if (failDB) throw new Error('offline')
-      row = { id: values[0], titulo: values[1], cliente_nuevo: JSON.parse(values[6]), google_event_id: values[5], estado: 'agendada' }
+      row = { id: values[0], titulo: values[1], cliente_nuevo: JSON.parse(values[6]), google_event_id: values[5], estado: 'agendada', modalidad: values[7], lugar_enlace: values[8] }
     } else if (sql.includes("set estado='cancelada'")) { row.estado = 'cancelada'
     } else if (sql.startsWith('update')) {
       row.cliente_nuevo.sincronizacion = 'confirmada'; row.lugar_enlace = values[1]
@@ -107,6 +114,16 @@ assert.equal(row.estado, 'cancelada')
 assert.equal(row.cliente_nuevo.nombre, input.cliente.nombre)
 assert.equal((await svc.ejecutarAgendarClienteNuevo(input, 'actor')).ok, false)
 
+row = null
+const presencial = {...input, modalidad:'presencial', ubicacion:'Av. Carlos Izaguirre 123, Los Olivos'}
+const pres = await svc.ejecutarAgendarClienteNuevo(presencial, 'actor')
+assert.equal(pres.ok,true);assert.equal(pres.meetLink,null)
+assert.equal(row.modalidad,'presencial');assert.equal(row.lugar_enlace,presencial.ubicacion)
+assert.equal(googleCalls.at(-1).conMeet,false);assert.equal(googleCalls.at(-1).ubicacion,presencial.ubicacion)
+const before=googleCalls.length
+assert.equal((await svc.ejecutarAgendarClienteNuevo(presencial,'actor')).meetLink,null)
+assert.equal(googleCalls.length,before)
+
 // La integración Google real recupera un 409 mediante GET, conservando el ID.
 const network = []
 const google = await moduleAt('../lib/integrations/google-calendar.ts', {
@@ -124,3 +141,51 @@ assert.equal(network.filter(r => r.options.method === 'POST').length, 1)
 assert.equal(JSON.parse(network.find(r => r.options.method === 'POST').options.body).id, 'cn12345')
 assert.match(network.at(-1).url, /events\/cn12345$/)
 console.log('PASS cliente nuevo sin marca, fecha/hora, IA incorrecta, validación, persistencia previa, aislamiento de solicitud, reintentos y doble clic sin duplicación; Google 409 recuperado. Sin APIs reales.')
+
+const physicalGoogle=await google.createReunionEvent({eventId:'cn67890',summary:'QA',fecha:input.fecha,hora:input.hora,conMeet:false,ubicacion:presencial.ubicacion})
+assert.equal(physicalGoogle.meetLink,null)
+const body=JSON.parse(network.filter(r=>r.options.method==='POST').at(-1).options.body)
+assert.equal(body.location,presencial.ubicacion);assert.equal(body.conferenceData,undefined)
+console.log('PASS modalidad presencial: ubicación requerida, guardado/historial/reintento, location de Google sin conferencia.')
+
+// Editar la hora de una presencial conserva la dirección; no la reemplaza por un Meet.
+const cambios=[];let editGoogleCalls=0
+class EditClient {
+ async connect(){} async end(){}
+ async query(sql,values){
+  cambios.push({sql,values})
+  if(sql.startsWith('select *'))return {rows:[{id:input.solicitudId,modalidad:'presencial',lugar_enlace:presencial.ubicacion,google_event_id:'cn12345',cliente_nuevo:{sincronizacion:'confirmada'},estado:'agendada'}]}
+  return {rows:[]}
+ }
+}
+const editValidation=await import('../lib/calendario/editar-validacion.ts')
+const edit=await moduleAt('../lib/calendario/editar-evento.ts',{
+ 'pg':{Client:EditClient},'./editar-validacion':editValidation,
+ '@/lib/integrations/google-calendar':{editarDetalleGoogle:async()=>{editGoogleCalls++;return {ok:true,meetLink:null}},createReunionEvent:async()=>{throw Error('No crear Meet')}}
+})
+const editInput={origen:'reunion',tipo:'reunion',titulo:'Visita de cliente',fecha:'2026-12-08',hora:'16:00',duracionMin:60,crearMeet:false}
+assert.equal((await edit.guardarEdicionAgenda(input.solicitudId,editInput,'actor')).ok,true)
+assert.equal(cambios.find(c=>c.sql.includes('set google_event_id')).values[2],presencial.ubicacion)
+assert.equal((await edit.guardarEdicionAgenda(input.solicitudId,{...editInput,crearMeet:true},'actor')).ok,false)
+assert.equal(editGoogleCalls,1)
+
+// El refresco de Inicio conserva los límites de acceso sin iniciar ninguna sesión real.
+const {calendarAccess}=await import('../lib/calendario/access.ts')
+let signedIn=false,client=false,member=null,loads=0
+const api=await moduleAt('../app/api/inicio/reuniones/route.ts',{
+ 'next/server':{NextResponse:{json:(data,init={})=>({status:init.status??200,data,headers:init.headers})}},
+ '@/lib/auth/get-user':{getUser:async()=>signedIn?{id:'actor'}:null},
+ '@/lib/cliente/get-cliente':{getClienteActual:async()=>client},
+ '@/lib/team/permisos-helper':{getCurrentMemberPermisos:async()=>member},
+ '@/lib/calendario/access':{calendarAccess},
+ '@/lib/inicio/cargar-reuniones':{cargarReunionesInicio:async()=>{loads++;return {reuniones:[],error:null}}}
+})
+assert.equal((await api.GET()).status,401)
+signedIn=true;client=true;assert.equal((await api.GET()).status,403)
+client=false;assert.equal((await api.GET()).status,403)
+member={member:{activo:false,rol_base:'director'},permisos:{calendario:{acceso:true}}}
+assert.equal((await api.GET()).status,403);assert.equal(loads,0)
+member.member.activo=true
+const allowed=await api.GET();assert.equal(allowed.status,200);assert.equal(loads,1)
+assert.equal(allowed.headers['Cache-Control'],'private, no-store')
+console.log('PASS edición conserva dirección y API de tarjetas bloquea anónimo, cliente, no miembro e inactivo.')

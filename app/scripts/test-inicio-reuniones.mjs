@@ -95,3 +95,29 @@ failMeetings = true
 const failed = await exported.cargarAgendaCalendario({ desde: hoy, hasta: hoy, marcasAcceso: null })
 assert.match(failed.reunionesError, /No se pudieron actualizar/)
 console.log('PASS JDH desde el cargador real, deduplicación Google, aislamiento, error de carga, fechas, filtros y permisos (proveedores simulados)')
+
+const {enlaceMeet,enlaceUbicacion}=await import('../lib/calendario/enlaces.ts')
+assert.equal(enlaceMeet('javascript:alert(1)'),null)
+assert.equal(enlaceMeet('https://meet.google.com.evil.test/abc'),null)
+assert.equal(enlaceMeet('https://x@meet.google.com/abc'),null)
+assert.equal(enlaceMeet('https://meet.google.com/abc-defg-hij'),'https://meet.google.com/abc-defg-hij')
+assert.match(enlaceUbicacion('Av. Carlos Izaguirre 123'), /google.com\/maps\/search/)
+assert.match(enlaceUbicacion('javascript:alert(1)'), /query=javascript/)
+const cards=reunionesInicio([
+ {...jdh,id:'terminada',hora:'10:00',duracionMin:45},
+ {...jdh,id:'curso',hora:'15:45',duracionMin:60,meetLink:'https://meet.google.com/abc-defg-hij'},
+ {...jdh,id:'presencial',hora:'17:00',modalidad:'presencial',ubicacion:'Av. Carlos Izaguirre 123',meetLink:'https://maps.app.goo.gl/example'},
+ {...jdh,id:'realizada',estado:'realizada'},
+ {...jdh,id:'externo-meet',tipo:'gcal',hora:'18:00',meetLink:'https://meet.google.com/abc-defg-hij'},
+],[],hoy,new Date('2026-11-30T21:00:00Z'))
+assert.deepEqual(cards.map(r=>r.id),['agenda:curso','agenda:presencial','agenda:externo-meet'])
+assert.equal(cards[0].enCurso,true);assert.match(cards[0].meetLink,/meet.google.com/)
+assert.equal(cards[1].meetLink,null);assert.ok(cards[1].ubicacionHref)
+const overnight=reunionesInicio([{...jdh,fecha:'2026-12-01',hora:'00:05',duracionMin:45}],[],hoy,new Date('2026-12-01T04:59:00Z'))
+assert.equal(overnight.length,1);assert.equal(overnight[0].esHoy,false)
+tables.marca_reuniones=[{id:'presencial',marca_id:brand.id,titulo:'Presencial',fecha_hora:'2026-11-30T22:00:00Z',modalidad:'presencial',lugar_enlace:'https://maps.app.goo.gl/example'}]
+failMeetings=false
+const presencialAgenda=await exported.cargarAgendaCalendario({desde:hoy,hasta:hoy,marcasAcceso:null})
+const physical=presencialAgenda.eventos.find(e=>e.id==='presencial')
+assert.equal(physical.meetLink,null);assert.equal(physical.ubicacion,'https://maps.app.goo.gl/example')
+console.log('PASS tarjetas: Meet seguro, ubicación, en curso, finalizadas/canceladas, zona Lima, Maps nunca tratado como Meet.')

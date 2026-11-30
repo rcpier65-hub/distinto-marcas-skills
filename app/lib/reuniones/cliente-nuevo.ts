@@ -10,6 +10,8 @@ export type AgendarClienteNuevoInput = {
   titulo: string
   notas: string
   invitados: string[]
+  modalidad?: 'virtual' | 'presencial'
+  ubicacion?: string
 }
 export const EMAIL_CLIENTE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -30,6 +32,9 @@ export function validarClienteNuevo(input: AgendarClienteNuevoInput): string | n
   if (!input.cliente || typeof input.cliente.nombre !== 'string' || !input.cliente.nombre.trim() || input.cliente.nombre.length > 120) return 'Escribe el nombre del cliente.'
   if (typeof input.cliente.correo !== 'string' || input.cliente.correo.length > 254 || !EMAIL_CLIENTE.test(input.cliente.correo.trim())) return 'Escribe un correo válido del cliente.'
   if (typeof input.cliente.empresa !== 'string' || input.cliente.empresa.length > 160 || typeof input.cliente.telefono !== 'string' || input.cliente.telefono.length > 50) return 'Revisa la empresa y el teléfono.'
+  if (input.modalidad !== undefined && !['virtual', 'presencial'].includes(input.modalidad)) return 'Elige reunión virtual o presencial.'
+  if (input.ubicacion !== undefined && (typeof input.ubicacion !== 'string' || input.ubicacion.length > 500)) return 'La ubicación debe tener hasta 500 caracteres.'
+  if (input.modalidad === 'presencial' && !input.ubicacion?.trim()) return 'Indica la dirección o el enlace de ubicación de la reunión presencial.'
   if (!fechaValida(input.fecha)) return 'Fecha inválida.'
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.hora)) return 'Hora inválida.'
   if (!Number.isInteger(input.durationMin) || input.durationMin < 5 || input.durationMin > 720) return 'La duración debe ser de 5 a 720 minutos.'
@@ -45,4 +50,11 @@ export function contactoVisible(valor: unknown): ClienteNuevoVisible | undefined
   const c = valor as Record<string, unknown>
   if (typeof c.nombre !== 'string' || typeof c.correo !== 'string') return undefined
   return { nombre: c.nombre, correo: c.correo, empresa: typeof c.empresa === 'string' ? c.empresa : '', telefono: typeof c.telefono === 'string' ? c.telefono : '', sincronizacion: c.sincronizacion === 'confirmada' ? 'confirmada' : 'pendiente' }
+}
+
+export function modalidadDesdeTexto(texto: string): 'virtual' | 'presencial' | null {
+  const t = texto.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+  const presencial = /\bpresencial(?:es)?\b/.test(t)
+  const virtual = /\b(?:virtual(?:es)?|meet|videollamada|online|en linea)\b/.test(t)
+  return presencial === virtual ? null : presencial ? 'presencial' : 'virtual'
 }

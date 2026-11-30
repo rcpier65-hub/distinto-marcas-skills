@@ -1,5 +1,5 @@
 type GoogleEventRow = {
-  id?: string; summary?: string; status?: string; hangoutLink?: string;
+  id?: string; summary?: string; location?: string; status?: string; hangoutLink?: string;
   start?: { date?: string; dateTime?: string };
   end?: { date?: string; dateTime?: string };
   extendedProperties?: { private?: Record<string, string> };

@@ -10,7 +10,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { ClienteNuevo } from '@/lib/reuniones/cliente-nuevo'
 import { toast } from 'sonner'
-import { CalendarClock, Mic, MicOff, Send, Check, X, Video, Users, Loader2, Clapperboard, Handshake } from 'lucide-react'
+import { CalendarClock, Mic, MicOff, Send, Check, X, Video, Users, Loader2, Clapperboard, Handshake, MapPin } from 'lucide-react'
 import { useDictado } from '@/lib/hooks/use-dictado'
 import { interpretarAgenda, agendarReunion, agendarGrabacion, agendarClienteNuevo, type AgendaPreview } from '../_agenda-actions'
 
@@ -36,6 +36,8 @@ function horaBonita(hm: string): string {
 export function AgendarReunionBox() {
   const router = useRouter()
   const [clienteNuevo, setClienteNuevo] = useState(false)
+  const [modalidad, setModalidad] = useState<'virtual' | 'presencial' | ''>('')
+  const [ubicacion, setUbicacion] = useState('')
   const [cliente, setCliente] = useState<ClienteNuevo>({ nombre: '', correo: '', empresa: '', telefono: '' })
   const [notas, setNotas] = useState('')
   const [solicitudId, setSolicitudId] = useState('')
@@ -79,7 +81,7 @@ export function AgendarReunionBox() {
       const r = await interpretarAgenda(t)
       if (r.ok) {
         setPreview(r); setCorreoManual(''); setStaffSel({}); setExtras([]); setExtraVal(''); setTituloEdit(r.titulo)
-        setClienteNuevo(r.clienteNuevo); setCliente({ ...r.contacto, empresa: '', telefono: '' }); setNotas(''); setSolicitudId(crypto.randomUUID())
+        setClienteNuevo(r.clienteNuevo); setModalidad(r.modalidad ?? ''); setUbicacion(''); setCliente({ ...r.contacto, empresa: '', telefono: '' }); setNotas(''); setSolicitudId(crypto.randomUUID())
         setTipo(r.tipo); setMarcaId(r.clienteNuevo ? '' : r.marcaId ?? ''); setFecha(r.fecha ?? ''); setHora(r.hora ?? ''); setDuracion(r.durationMin)
       } else toast.error(r.error)
     } catch { toast.error('No se pudo preparar la reunión. Intenta nuevamente.') }
@@ -105,7 +107,7 @@ export function AgendarReunionBox() {
     setAgendando(true)
     try {
       if (clienteNuevo) {
-        const r = await agendarClienteNuevo({ solicitudId, cliente, fecha, hora, durationMin: duracion, titulo, notas, invitados: [...staff, ...adicionales] })
+        const r = await agendarClienteNuevo({ solicitudId, cliente, fecha, hora, durationMin: duracion, titulo, notas, modalidad: modalidad || undefined, ubicacion: modalidad === 'presencial' ? ubicacion : '', invitados: [...staff, ...adicionales] })
         if (r.ok) {
           toast.success('Reunión guardada e invitación enviada. Puedes verla en el historial de clientes nuevos.')
           setPreview(null); setTexto(''); router.refresh()
@@ -155,7 +157,7 @@ export function AgendarReunionBox() {
   }
 
   const sinCorreo = tipo === 'reunion' && !!marca && marca.correos.length === 0
-  const listo = (clienteNuevo ? !!cliente.nombre.trim() && EMAIL_RE.test(cliente.correo.trim()) : !!marca) && !!fecha && !!hora
+  const listo = (clienteNuevo ? !!cliente.nombre.trim() && EMAIL_RE.test(cliente.correo.trim()) && !!modalidad && (modalidad !== 'presencial' || !!ubicacion.trim()) : !!marca) && !!fecha && !!hora
 
   return (
     <section className="rounded-2xl border bg-card p-4 sm:p-5" style={{ borderColor: 'rgba(113,112,255,0.25)' }}>
@@ -226,7 +228,7 @@ export function AgendarReunionBox() {
           <div className="flex items-center gap-2 mb-2.5">
             <select aria-label="Cliente de la reunión" value={clienteNuevo ? '__nuevo__' : marcaId} onChange={(e) => {
               const nuevo = e.target.value === '__nuevo__'
-              setClienteNuevo(nuevo); setMarcaId(nuevo ? '' : e.target.value); setTituloEdit(''); setCorreoManual(''); setStaffSel({}); setExtras([]); setExtraVal('')
+              setClienteNuevo(nuevo); setModalidad(''); setUbicacion(''); setMarcaId(nuevo ? '' : e.target.value); setTituloEdit(''); setCorreoManual(''); setStaffSel({}); setExtras([]); setExtraVal('')
             }}
               className="flex-1 min-w-0 h-9 rounded-lg border bg-white px-2.5 text-[13.5px] font-medium outline-none focus:ring-2 focus:ring-[#7170ff]/40"
               style={{ borderColor: marca || clienteNuevo ? '#ddd6fe' : '#f59e0b' }}>
@@ -238,6 +240,23 @@ export function AgendarReunionBox() {
 
           {clienteNuevo && (
             <div className="mb-3 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-white/70 p-3">
+              <fieldset className="sm:col-span-2 space-y-2">
+                <legend className="text-sm font-semibold text-slate-800">¿Cómo será la reunión?</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {([['virtual', 'Virtual · Meet', Video], ['presencial', 'Presencial', MapPin]] as const).map(([value, label, Icon]) => (
+                    <label key={value} className={`flex items-center gap-2 rounded-xl border px-3 py-3 text-sm cursor-pointer ${modalidad === value ? 'border-violet-500 bg-violet-100 text-violet-900' : 'border-slate-200 bg-white text-slate-700'}`}>
+                      <input type="radio" name="modalidad-reunion" value={value} checked={modalidad === value} onChange={() => setModalidad(value)} />
+                      <Icon className="h-4 w-4 shrink-0" /> {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {modalidad === 'presencial' && <label className="sm:col-span-2 text-xs font-medium text-slate-700 flex flex-col gap-1">
+                Dirección o enlace de ubicación
+                <input required value={ubicacion} onChange={e => setUbicacion(e.target.value)} maxLength={500} placeholder="Ej. Av. Carlos Izaguirre 123, Los Olivos, Lima o enlace de Maps"
+                  className="w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm" />
+                <span className="font-normal text-slate-500">Incluye distrito o ciudad. La ubicación llegará en la invitación.</span>
+              </label>}
               {([['nombre', 'Nombre del cliente', 'text', 120], ['correo', 'Correo para la invitación', 'email', 254], ['empresa', 'Empresa (opcional)', 'text', 160], ['telefono', 'Teléfono (opcional)', 'tel', 50]] as const).map(([key, label, type, maxLength]) => (
                 <label key={key} className="text-xs font-medium text-slate-700 flex flex-col gap-1">
                   {label}
@@ -281,7 +300,7 @@ export function AgendarReunionBox() {
               <div className="text-[12.5px] text-muted-foreground pl-6 capitalize">{fechaBonita(fecha)} · {horaBonita(hora)}</div>
             )}
             {tipo === 'reunion'
-              ? <div className="flex items-center gap-2"><Video className="w-4 h-4 shrink-0 text-[#6d28d9]" /> Con link de Google Meet</div>
+              ? (clienteNuevo && modalidad === 'presencial' ? <div className="flex items-center gap-2"><MapPin className="w-4 h-4 shrink-0 text-[#6d28d9]" /> Presencial · con ubicación en la invitación</div> : (!clienteNuevo || modalidad === 'virtual') ? <div className="flex items-center gap-2"><Video className="w-4 h-4 shrink-0 text-[#6d28d9]" /> Con link de Google Meet</div> : null)
               : <div className="flex items-center gap-2"><Clapperboard className="w-4 h-4 shrink-0 text-[#6d28d9]" /> Se agrega a Grabaciones{marca ? ` de ${marca.nombre}` : ''} y a Google Calendar{marca && marca.correos.length > 0 ? ` (invita a ${marca.correos.join(', ')})` : ''}</div>}
             {sinCorreo ? (
               <div className="pt-1">

@@ -37,6 +37,8 @@ export type AgendaEvento = {
   color: string            // color de la marca (o neutro para GCal)
   estado: string | null    // planeada/cumplida/cancelada · agendada/realizada/cancelada
   meetLink: string | null
+  modalidad?: 'virtual' | 'presencial'
+  ubicacion?: string | null
   notas: string | null
   videosGrabados: number | null
   href?: string | null     // link interno (ej. tarea de diseño)

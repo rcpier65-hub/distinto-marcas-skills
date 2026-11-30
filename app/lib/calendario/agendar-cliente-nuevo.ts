@@ -17,7 +17,9 @@ export async function ejecutarAgendarClienteNuevo(input: AgendarClienteNuevoInpu
   }
   const invitados = [...new Set([cliente.correo, ...input.invitados.map(c => c.trim().toLowerCase())])].sort()
   const titulo = input.titulo.trim() || `Reunión inicial con ${cliente.empresa || cliente.nombre}`
-  const huella = createHash('sha256').update(JSON.stringify({ cliente, invitados, titulo, fecha: input.fecha, hora: input.hora, duracion: input.durationMin, notas: input.notas.trim() })).digest('hex')
+  const modalidad = input.modalidad ?? 'virtual'
+  const ubicacion = modalidad === 'presencial' ? input.ubicacion!.trim() : ''
+  const huella = createHash('sha256').update(JSON.stringify({ cliente, invitados, titulo, fecha: input.fecha, hora: input.hora, duracion: input.durationMin, notas: input.notas.trim(), ...(input.modalidad ? { modalidad, ubicacion } : {}) })).digest('hex')
   const db = new Client({ connectionString: process.env.SUPABASE_DB_URL || process.env.SUPABASE_DB_URL_DIRECT, connectionTimeoutMillis: 7000, query_timeout: 20000 })
   try {
     await db.connect()
@@ -28,22 +30,22 @@ export async function ejecutarAgendarClienteNuevo(input: AgendarClienteNuevoInpu
       return { ok: false, error: 'Esta solicitud ya se guardó con otros datos. Revísala en el historial antes de preparar otra reunión.' }
     }
     if (anterior?.estado === 'cancelada') return { ok: false, error: 'Esta reunión ya fue cancelada. Prepara una nueva reunión.' }
-    if (anterior?.cliente_nuevo?.sincronizacion === 'confirmada') return { ok: true, id: anterior.id, meetLink: anterior.lugar_enlace, invitados: invitados.length }
+    if (anterior?.cliente_nuevo?.sincronizacion === 'confirmada') return { ok: true, id: anterior.id, meetLink: anterior.modalidad === 'presencial' ? null : anterior.lugar_enlace, invitados: invitados.length }
     if (!(await getGoogleCalendarStatus()).connected) return { ok: false, error: 'Conecta Google Calendar antes de enviar la invitación.' }
     const googleId = `cn${input.solicitudId.replaceAll('-', '').toLowerCase()}`
     if (!anterior) {
-      await db.query(`insert into marca_reuniones(id,marca_id,titulo,fecha_hora,duracion_min,notas,google_event_id,cliente_nuevo)
-        values($1,null,$2,$3,$4,$5,$6,$7)`, [input.solicitudId, titulo, `${input.fecha}T${input.hora}:00-05:00`, input.durationMin, input.notas.trim() || null, googleId,
-        JSON.stringify({ ...cliente, invitados, actorId, huella, sincronizacion: 'pendiente' })])
+      await db.query(`insert into marca_reuniones(id,marca_id,titulo,fecha_hora,duracion_min,notas,google_event_id,cliente_nuevo,modalidad,lugar_enlace)
+        values($1,null,$2,$3,$4,$5,$6,$7,$8,$9)`, [input.solicitudId, titulo, `${input.fecha}T${input.hora}:00-05:00`, input.durationMin, input.notas.trim() || null, googleId,
+        JSON.stringify({ ...cliente, invitados, actorId, huella, sincronizacion: 'pendiente' }), modalidad, ubicacion || null])
     }
     const gen = await createReunionEvent({
       eventId: googleId, summary: `📌 ${titulo}`, fecha: input.fecha, hora: input.hora, durationMin: input.durationMin,
       description: `Reunión con cliente nuevo · ${cliente.nombre}${cliente.empresa ? ` · ${cliente.empresa}` : ''}\n${input.notas.trim()}`,
-      attendees: invitados, enviarInvitacion: true,
+      attendees: invitados, enviarInvitacion: true, conMeet: modalidad === 'virtual', ubicacion: ubicacion || undefined,
     })
     if (!gen.ok) return { ok: false, error: `La reunión quedó en el historial con invitación pendiente. ${gen.error}. Puedes reintentar sin duplicarla.` }
-    await db.query(`update marca_reuniones set lugar_enlace=$2,cliente_nuevo=jsonb_set(cliente_nuevo,'{sincronizacion}','"confirmada"'::jsonb) where id=$1`, [input.solicitudId, gen.meetLink])
-    return { ok: true, id: input.solicitudId, meetLink: gen.meetLink, invitados: invitados.length }
+    await db.query(`update marca_reuniones set lugar_enlace=$2,cliente_nuevo=jsonb_set(cliente_nuevo,'{sincronizacion}','"confirmada"'::jsonb) where id=$1`, [input.solicitudId, modalidad === 'presencial' ? ubicacion : gen.meetLink])
+    return { ok: true, id: input.solicitudId, meetLink: modalidad === 'presencial' ? null : gen.meetLink, invitados: invitados.length }
   } catch {
     return { ok: false, error: 'No se pudo confirmar el envío. Conserva esta tarjeta y reintenta; la solicitud no se duplicará. También puedes revisar el historial.' }
   } finally {

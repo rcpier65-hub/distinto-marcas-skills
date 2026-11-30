@@ -39,7 +39,10 @@ export async function guardarEdicionAgenda(id: string, input: EdicionAgenda, act
     const anterior = datos?.[input.tipo] ?? {}
     const marca = (await db.query('select slug from marcas where id=$1', [row.marca_id])).rows[0]
     let gid: string | null = row.google_event_id
-    let meet: string | null = input.origen === 'reunion' ? row.lugar_enlace : row.meet_link
+    const presencial = input.tipo === 'reunion' && (convertir ? anterior.modalidad : row.modalidad) === 'presencial'
+    const ubicacion = presencial ? (convertir ? anterior.lugar_enlace : row.lugar_enlace) : null
+    if (presencial && input.crearMeet) throw new Error('La reunión es presencial. Conserva su ubicación al cambiar el horario.')
+    let meet: string | null = input.origen === 'reunion' ? (row.modalidad === 'presencial' ? null : row.lugar_enlace) : row.meet_link
     let meetPendiente = false
     const target = input.tipo === 'reunion' ? 'marca_reuniones' : 'grabaciones'
     // Preparar toda la mutación SQL antes de tocar Google; errores de esquema no lo modifican.
@@ -79,12 +82,12 @@ export async function guardarEdicionAgenda(id: string, input: EdicionAgenda, act
       if (!g.ok) throw new Error(g.error)
       gid = g.eventId; meet = g.meetLink; meetPendiente = !meet
     }
-    await db.query(`update ${target} set google_event_id=$2, ${input.tipo === 'reunion' ? 'lugar_enlace' : 'meet_link'}=$3 where id=$1`, [id,gid,meet])
+    await db.query(`update ${target} set google_event_id=$2, ${input.tipo === 'reunion' ? 'lugar_enlace' : 'meet_link'}=$3 where id=$1`, [id,gid,presencial ? ubicacion : meet])
     await db.query(`insert into actividad(actor_nombre,rol,accion,entidad_tipo,entidad_id,marca_slug,detalle)
       values('Equipo','equipo','calendario_editado',$1,$2,$3,$4)`,
     [input.tipo,id,marca?.slug,`Usuario ${actorId}: ${input.origen} → ${input.tipo}; ${input.fecha} ${input.hora ?? 'todo el día'}, ${input.duracionMin} min. ${input.titulo.trim()}`])
     await db.query('COMMIT')
-    return { ok: true, meetLink: meet, meetPendiente }
+    return { ok: true, meetLink: presencial ? null : meet, meetPendiente }
   } catch (e) {
     await db.query('ROLLBACK')
     return { ok: false, error: e instanceof Error ? e.message : 'No se pudo guardar el evento.' }

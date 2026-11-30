@@ -9,7 +9,7 @@ import { HistorialClientes } from './historial'
 
 export const dynamic = 'force-dynamic'
 const TAMANO = 30
-type ReunionRow = { id: string; titulo: string; fecha_hora: string; estado: string; duracion_min: number | null; lugar_enlace: string | null; notas: string | null; cliente_nuevo: unknown }
+type ReunionRow = { id: string; titulo: string; fecha_hora: string; estado: string; duracion_min: number | null; lugar_enlace: string | null; modalidad: string | null; notas: string | null; cliente_nuevo: unknown }
 
 export default async function ClientesNuevosPage({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
   await requireUser()
@@ -19,7 +19,7 @@ export default async function ClientesNuevosPage({ searchParams }: { searchParam
   const pagina = Math.max(1, Math.min(10000, Number.parseInt(params.pagina ?? '1', 10) || 1))
   const service = createServiceClient()
   const { data, error, count } = await service.from('marca_reuniones')
-    .select('id,titulo,fecha_hora,duracion_min,lugar_enlace,notas,estado,cliente_nuevo,created_at', { count: 'exact' })
+    .select('id,titulo,fecha_hora,duracion_min,modalidad,lugar_enlace,notas,estado,cliente_nuevo,created_at', { count: 'exact' })
     .not('cliente_nuevo', 'is', null).order('fecha_hora', { ascending: false }).order('id')
     .range((pagina - 1) * TAMANO, pagina * TAMANO - 1)
   const eventos: AgendaEvento[] = ((data ?? []) as ReunionRow[]).map(r => {
@@ -28,7 +28,9 @@ export default async function ClientesNuevosPage({ searchParams }: { searchParam
       id: r.id, tipo: 'reunion', titulo: r.titulo, estado: r.estado,
       fecha: fecha.toLocaleDateString('en-CA', { timeZone: 'America/Lima' }),
       hora: fecha.toLocaleTimeString('en-GB', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hour12: false }),
-      duracionMin: r.duracion_min, meetLink: typeof r.lugar_enlace === 'string' && /^https:\/\//.test(r.lugar_enlace) ? r.lugar_enlace : null,
+      modalidad: r.modalidad === 'presencial' ? 'presencial' : 'virtual',
+      ubicacion: r.modalidad === 'presencial' ? r.lugar_enlace : null,
+      duracionMin: r.duracion_min, meetLink: r.modalidad !== 'presencial' && typeof r.lugar_enlace === 'string' && /^https:\/\//.test(r.lugar_enlace) ? r.lugar_enlace : null,
       notas: r.notas, clienteNuevo: contactoVisible(r.cliente_nuevo), marcaSlug: null, marcaNombre: null, marcaEmoji: null,
       color: '#7c3aed', videosGrabados: null,
     }

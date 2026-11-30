@@ -271,6 +271,8 @@ export async function createCalendarEvent(input: EventInput): Promise<{ ok: true
 export type ReunionEventInput = {
   /** ID determinista para reintentos de una solicitud ya guardada. */
   eventId?: string
+  conMeet?: boolean
+  ubicacion?: string
   summary: string
   description?: string
   fecha: string          // YYYY-MM-DD (fecha de la reunión)
@@ -322,15 +324,16 @@ export async function createReunionEvent(
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...(input.eventId ? { id: input.eventId } : {}),
+      ...(input.ubicacion ? { location: input.ubicacion } : {}),
       summary: input.summary,
       description: input.description,
       start: { dateTime: `${input.fecha}T${horaHM}:00`, timeZone: 'America/Lima' },
       end: { dateTime: `${endDate}T${endHH}:${endMM}:00`, timeZone: 'America/Lima' },
       attendees: (input.attendees ?? []).filter(Boolean).map((email) => ({ email })),
       colorId: GRABACION_COLOR_ID,
-      conferenceData: {
+      ...(input.conMeet === false ? {} : { conferenceData: {
         createRequest: { requestId, conferenceSolutionKey: { type: 'hangoutsMeet' } },
-      },
+      } }),
     }),
   })
   let data = await res.json()
@@ -349,7 +352,7 @@ export async function createReunionEvent(
     data.hangoutLink ??
     data.conferenceData?.entryPoints?.find((e: { entryPointType?: string; uri?: string }) => e.entryPointType === 'video')?.uri ??
     null
-  return { ok: true, eventId: data.id, meetLink }
+  return { ok: true, eventId: data.id, meetLink: input.conMeet === false ? null : meetLink }
 }
 
 /**
@@ -633,6 +636,7 @@ export type GCalEventLite = {
   meetLink: string | null
   allDay: boolean
   durationMin: number | null  // duración real del evento (min); null si all-day
+  ubicacion?: string | null
   tipoAgenda?: TipoAgendaEditable
 }
 
@@ -676,7 +680,7 @@ export async function listCalendarEvents(desde: string, hasta: string, onError?:
     singleEvents: 'true',
     orderBy: 'startTime',
     maxResults: '250',
-    fields: 'nextPageToken,items(id,summary,status,start,end,hangoutLink,extendedProperties,conferenceData)',
+    fields: 'nextPageToken,items(id,summary,location,status,start,end,hangoutLink,extendedProperties,conferenceData)',
   })
 
   const durMin = (ev: { start?: { dateTime?: string }; end?: { dateTime?: string } }): number | null => {
@@ -707,9 +711,9 @@ export async function listCalendarEvents(desde: string, hasta: string, onError?:
     const meetLink = ev.hangoutLink ?? ev.conferenceData?.entryPoints?.find(p => p.entryPointType === 'video')?.uri ?? null
     if (ev.start?.dateTime) {
       const { ymd, hm } = isoALima(ev.start.dateTime)
-      out.push({ id: ev.id, summary: ev.summary ?? '(sin título)', fecha: ymd, hora: hm, meetLink, allDay: false, durationMin: durMin(ev), tipoAgenda })
+      out.push({ id: ev.id, summary: ev.summary ?? '(sin título)', fecha: ymd, hora: hm, meetLink, allDay: false, durationMin: durMin(ev), ubicacion: ev.location ?? null, tipoAgenda })
     } else if (ev.start?.date) {
-      out.push({ id: ev.id, summary: ev.summary ?? '(sin título)', fecha: ev.start.date, hora: null, meetLink, allDay: true, durationMin: null, tipoAgenda })
+      out.push({ id: ev.id, summary: ev.summary ?? '(sin título)', fecha: ev.start.date, hora: null, meetLink, allDay: true, durationMin: null, ubicacion: ev.location ?? null, tipoAgenda })
     }
   }
   return out

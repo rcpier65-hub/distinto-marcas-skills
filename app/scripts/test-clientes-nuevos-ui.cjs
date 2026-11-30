@@ -18,7 +18,13 @@ const link = put('link.js', `import React from 'react';export default function L
 const nav = put('navigation.js', 'export const useRouter=()=>({refresh(){window.__refreshed=true}})')
 const voice = put('voice.js', 'export const useDictado=()=>({soportado:false,grabando:false,parcial:"",alternar(){}})')
 const toast = put('toast.js', 'export const toast={success:console.log,error:console.error,warning:console.log}')
-const entry = put('entry.tsx', `import React from 'react';import{createRoot}from'react-dom/client';import{AgendarReunionBox}from ${JSON.stringify(path.join(root,'app/inicio/_components/agendar-reunion-box.tsx'))};createRoot(document.getElementById('root')!).render(<AgendarReunionBox/>);`)
+const fixture = [
+ {id:'1',titulo:'Reunión con JDH Outdoor',marca:'JDH Outdoor',cuando:'Hoy',hora:'4:00 PM',enCurso:true,meetLink:'https://meet.google.com/abc-defg-hij',modalidad:'virtual',href:'/grabaciones/calendario?tipo=reunion'},
+ {id:'2',titulo:'Reunión inicial con OZONO VM',marca:'Cliente nuevo · Manuel',cuando:'mar, 8 dic',hora:'3:00 PM',modalidad:'presencial',ubicacion:'Av. Carlos Izaguirre 123, Los Olivos, Lima',ubicacionHref:'https://www.google.com/maps/search/?api=1&query=Av',href:'/grabaciones/calendario?tipo=reunion'},
+ {id:'3',titulo:'Revisión de contenidos',marca:'TypHouse',cuando:'mié, 9 dic',hora:'10:00 AM',href:'/publicaciones/qa'},
+]
+const entry = put('entry.tsx', `import React from 'react';import{createRoot}from'react-dom/client';import{AgendarReunionBox}from ${JSON.stringify(path.join(root,'app/inicio/_components/agendar-reunion-box.tsx'))};import{ReunionesRapidas}from ${JSON.stringify(path.join(root,'app/inicio/_components/reuniones-rapidas.tsx'))};createRoot(document.getElementById('root')!).render(location.search==='?cards'?<main style={{maxWidth:1100,margin:'auto'}}><h1 style={{fontSize:24,margin:'24px 0'}}>Buenas tardes, Pedro</h1><ReunionesRapidas reuniones={${JSON.stringify(fixture)}}/></main>:<AgendarReunionBox/>);`)
+
 async function main(){
  await new Promise((resolve,reject)=>w.webpack({mode:'development',entry,output:{path:dir,filename:'bundle.js'},resolve:{extensions:['.tsx','.ts','.js'],modules:[path.join(root,'node_modules'),'node_modules'],alias:{'../_agenda-actions':actions,'next/link':link,'next/navigation':nav,'@/lib/hooks/use-dictado':voice,'@':root,'sonner':toast}},module:{rules:[{test:/\.tsx?$/,use:loader}]},devtool:false},(err,stats)=>err?reject(err):stats.hasErrors()?reject(Error(stats.toString({all:false,errors:true}))):resolve()))
  const cssDir=path.join(root,'.next/static/css');const css=fs.existsSync(cssDir)?fs.readdirSync(cssDir).filter(x=>x.endsWith('.css')).map(x=>fs.readFileSync(path.join(cssDir,x))).join('\n'):''
@@ -37,6 +43,8 @@ async function main(){
   await page.getByLabel('Correo para la invitación',{exact:true}).fill('manuel@example.com')
   await page.getByLabel('Empresa (opcional)',{exact:true}).fill('OZONO QA')
   await page.getByLabel('Motivo / notas',{exact:false}).fill('Consulta inicial de prueba')
+  assert.equal(await page.getByRole('button',{name:'Confirmar y enviar'}).isDisabled(),true)
+  await page.getByRole('radio',{name:/Virtual/}).check()
   assert.equal(await page.getByRole('button',{name:'Confirmar y enviar'}).isDisabled(),false)
   assert.equal(await page.getByText('anterior@example.com',{exact:false}).count(),0)
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
@@ -51,9 +59,40 @@ async function main(){
   await page.getByTitle('Interpretar',{exact:true}).click()
   await page.getByLabel('Cliente de la reunión').selectOption('__nuevo__')
   assert.equal(await page.getByText('anterior@example.com',{exact:false}).count(),0)
+  await page.getByLabel('Nombre del cliente',{exact:true}).fill('Presencial QA')
+  await page.getByLabel('Correo para la invitación',{exact:true}).fill('presencial@example.com')
+  await page.getByRole('radio',{name:'Presencial'}).check()
+  assert.equal(await page.getByRole('button',{name:'Confirmar y enviar'}).isDisabled(),true)
+  await page.getByLabel('Dirección o enlace de ubicación',{exact:false}).fill('Av. Carlos Izaguirre 123, Los Olivos, Lima')
+  assert.equal(await page.getByRole('button',{name:'Confirmar y enviar'}).isDisabled(),false)
+  assert.equal(await page.getByText('Con link de Google Meet',{exact:true}).count(),0)
+  if(process.env.QA_OUTPUT) await page.screenshot({path:path.join(process.env.QA_OUTPUT,'presencial-desktop.png'),fullPage:true})
+  await page.evaluate(()=>{window.__sent=null})
+  await page.getByRole('button',{name:'Confirmar y enviar'}).click()
+  await page.waitForFunction(()=>window.__sent)
+  const physical=await page.evaluate(()=>window.__sent)
+  assert.equal(physical.modalidad,'presencial');assert.match(physical.ubicacion,/Carlos Izaguirre/)
+  await page.getByPlaceholder(/Ej:/).fill('reunión con Marca anterior')
+  await page.getByTitle('Interpretar',{exact:true}).click()
+  await page.getByLabel('Cliente de la reunión').selectOption('__nuevo__')
   await page.getByRole('button',{name:'Grabación',exact:true}).click()
   assert.equal(await page.getByLabel('Nombre del cliente',{exact:true}).count(),0)
   assert.equal(await page.getByRole('button',{name:'Agendar grabación'}).isDisabled(),true)
+  const base=`http://127.0.0.1:${server.address().port}`
+  let refreshes=0
+  await page.route('**/api/inicio/reuniones',route=>{refreshes++;return route.fulfill({json:{reuniones:[{...fixture[0],titulo:'Reunión actualizada'}],error:null}})})
+  await page.setViewportSize({width:390,height:844})
+  await page.goto(base+'/?cards')
+  assert.equal(await page.getByRole('link',{name:'Entrar a Meet'}).getAttribute('href'),fixture[0].meetLink)
+  assert.equal(await page.getByRole('link',{name:'Ver ubicación'}).getAttribute('href'),fixture[1].ubicacionHref)
+  assert.equal(await page.getByRole('link',{name:'Ver detalle',exact:true}).getAttribute('href'),fixture[2].href)
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  if(process.env.QA_OUTPUT)await page.screenshot({path:path.join(process.env.QA_OUTPUT,'inicio-tarjetas-mobile.png'),fullPage:true})
+  await page.setViewportSize({width:1280,height:900})
+  if(process.env.QA_OUTPUT)await page.screenshot({path:path.join(process.env.QA_OUTPUT,'inicio-tarjetas-desktop.png'),fullPage:true})
+  await page.getByRole('button',{name:'Actualizar reuniones'}).click()
+  await page.getByRole('heading',{name:'Reunión actualizada'}).waitFor()
+  assert.ok(refreshes>0)
   assert.deepEqual(errors,[])
   console.log('PASS UI móvil/escritorio: frase, contacto obligatorio, sin correo de marca previa, invitados escritos, confirmación, refresco, cambio de tipo; cero invitaciones reales.')
  }finally{await browser.close();await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true})}

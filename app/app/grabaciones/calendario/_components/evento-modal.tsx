@@ -20,6 +20,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { CalendarDays, CheckCircle2, Copy, ExternalLink, Trash2, Video, X } from 'lucide-react'
+import { enlaceUbicacion } from '@/lib/calendario/enlaces'
 import type { AgendaEvento } from './agenda-calendar'
 import { editarDetalleAgenda, eliminarEventoGoogle, eliminarReunionCal } from '../_actions'
 import { updateGrabacionEstado } from '../../_actions'
@@ -240,7 +241,12 @@ export function EventoModal({ e, esDirector, onCerrar }: { e: AgendaEvento; esDi
           )}
           {e.notas && <p style={{ fontSize: 13, color: '#475569', whiteSpace: 'pre-wrap', margin: 0 }}>{e.notas}</p>}
 
-          {(tipo === 'reunion' || e.meetLink) && (
+          {e.modalidad === 'presencial' && <section className="rounded-xl border border-violet-100 bg-violet-50/50 p-3 space-y-2">
+            <div className="text-xs font-semibold text-slate-600">Reunión presencial</div>
+            <p className="text-sm break-words">{e.ubicacion || 'Ubicación por confirmar'}</p>
+            {e.ubicacion && <a href={enlaceUbicacion(e.ubicacion)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-sm text-white"><ExternalLink size={15} /> Ver ubicación</a>}
+          </section>}
+          {e.modalidad !== 'presencial' && (tipo === 'reunion' || e.meetLink) && (
             <section className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 space-y-2">
               <div className="text-xs font-semibold text-slate-600">Enlace de reunión</div>
               {e.meetLink ? <>
