@@ -42,4 +42,25 @@ incluidas las canceladas, con el contacto y sus notas.
   ningún registro de prueba permanece. No se usaron sesiones de Ailyn ni Pedro.
 - Captura móvil y logs: output/clientes-nuevos-nov30 (carpeta de trabajo principal).
 
-La publicación y su versión final se documentan al terminar la verificación del VPS.
+## Publicación verificada
+
+Producción https://app.distintostudio.com/api/version = 908e463
+(commit 908e463f44e3c62120d359b7512283dcc287073a). Compilación y TypeScript
+aprobados; lint afectado aprobado. Migración aplicada y comprobada: 66 reuniones
+existentes, cero citas nuevas o registros de QA creados durante la entrega.
+
+Compilación local y candidato privado en el VPS, sobre la imagen vigente f29b2fa;
+sin instalar dependencias ni cambiar archivos públicos. Se conservó el archivo
+fuente del commit y la compilación en /docker/distinto-agencia/clientes-908e463.
+Se revalidaron versión e imagen activa antes de la promoción. docker-compose.yml
+y app.env conservaron sus SHA-256. Imagen previa de recuperación:
+distinto-agencia:before-clientes-f29b2fa. El candidato temporal fue eliminado.
+
+Comprobación en candidato y dominio público: versión, login, redirects de Inicio,
+Calendario e Historial sin sesión, API 401 y recursos nuevos entregados por HTTP.
+No se inició sesión como Ailyn/Pedro ni se mandaron correos de prueba. El envío
+Google se verificó con proveedores simulados, incluida recuperación de duplicados;
+no se ejecutó un envío real de punta a punta en producción.
+
+Recargar el calendario para recibir los recursos y acciones nuevos. Consultar
+nuevamente /api/version antes de cualquier trabajo posterior.
