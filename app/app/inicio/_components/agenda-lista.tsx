@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { ArrowUpRight, CalendarDays, Clapperboard, MapPin, Video } from 'lucide-react'
 import type { AgendaInicioItem } from '@/lib/inicio/agenda'
 
-export function AgendaLista({ eventos, hoy }: { eventos: AgendaInicioItem[]; hoy: string }) {
+export function AgendaLista({ eventos, hoy, error }: { eventos: AgendaInicioItem[]; hoy: string; error?: string | null }) {
   const [todos, setTodos] = useState(false)
   const visibles = todos ? eventos : eventos.slice(0, 8)
   const fechas = [...new Set([hoy, ...visibles.map(e => e.fecha)])]
@@ -18,7 +18,7 @@ export function AgendaLista({ eventos, hoy }: { eventos: AgendaInicioItem[]; hoy
       <h3 className={`px-4 pb-1 pt-4 text-sm font-semibold capitalize sm:px-5 ${fecha === hoy ? 'text-violet-700' : 'text-slate-700'}`}>
         {fecha === hoy ? 'Hoy · ' : ''}{new Date(`${fecha}T12:00:00-05:00`).toLocaleDateString('es-PE', { timeZone: 'America/Lima', weekday: 'long', day: 'numeric', month: 'short' })}
       </h3>
-      {!visibles.some(e => e.fecha === fecha) && <p className="px-4 py-4 text-sm text-slate-500 sm:px-5">No tienes reuniones ni grabaciones para hoy.</p>}
+      {!visibles.some(e => e.fecha === fecha) && <p className="px-4 py-4 text-sm text-slate-500 sm:px-5">{error ? 'No pudimos comprobar la agenda de hoy. Usa Actualizar reuniones para reintentar.' : 'No tienes reuniones ni grabaciones para hoy.'}</p>}
       <ul className="px-4 sm:px-5">
         {visibles.filter(e => e.fecha === fecha).map(e => <li key={e.id} className="flex items-center gap-3 border-b border-slate-100 py-3 last:border-0">
           <span className="w-1 self-stretch rounded-full" style={{ backgroundColor: e.color || '#8b5cf6' }} aria-hidden />

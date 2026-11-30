@@ -80,5 +80,5 @@ export function ReunionesRapidas({ reuniones, errorInicial, agendaInicial, hoyIn
       </article>)}
     </div> : <p className="py-2 text-sm text-slate-600">{error ? 'Consulta el calendario o vuelve a actualizar.' : 'No tienes reuniones próximas en los siguientes 30 días.'}</p>}
     <div className="mt-2 flex items-center justify-between gap-2 text-xs"><span className="text-slate-500">Hora de Lima{items.length > 1 ? ' · Desliza para ver más' : ''}</span><Link href="/grabaciones/calendario?tipo=reunion" className="inline-flex min-h-9 items-center gap-1 font-semibold text-violet-700">Ver agenda <ArrowUpRight size={14} /></Link></div>
-  </section>{agendaInicial !== undefined && <AgendaLista eventos={agenda} hoy={hoy} />}</>
+  </section>{agendaInicial !== undefined && <AgendaLista eventos={agenda} hoy={hoy} error={error} />}</>
 }

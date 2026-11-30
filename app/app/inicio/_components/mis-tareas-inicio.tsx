@@ -19,6 +19,7 @@ export function MisTareasInicio({ iniciales, memberId, errorInicial, anotaciones
   const [completando, setCompletando] = useState<string | null>(null)
   const [todos, setTodos] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   const busy = useRef(false)
   const revision = useRef(0)
   const fetching = useRef(false)
@@ -58,6 +59,7 @@ export function MisTareasInicio({ iniciales, memberId, errorInicial, anotaciones
     bodyOverflow.current = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     dialog.current?.showModal()
+    input.current?.focus()
   }
   function cerrar() {
     if (busy.current) return
@@ -109,7 +111,7 @@ export function MisTareasInicio({ iniciales, memberId, errorInicial, anotaciones
       <form onSubmit={guardar}>
         <div className="mb-4 flex items-center justify-between gap-2"><h2 id="nueva-tarea-title" className="text-xl font-bold">Nueva tarea</h2><button type="button" aria-label="Cerrar nueva tarea" onClick={cerrar} disabled={guardando} className="flex size-10 items-center justify-center rounded-full bg-slate-50"><X size={20} /></button></div>
         <label htmlFor="nueva-tarea-texto" className="mb-2 block text-sm font-semibold">¿Qué tarea necesitas hacer?</label>
-        <textarea id="nueva-tarea-texto" autoFocus rows={3} maxLength={600} value={texto} onChange={e => setTexto(e.target.value)} disabled={guardando} placeholder="Ej.: Preparar la propuesta de Manrique" className="w-full resize-none rounded-2xl border border-violet-200 bg-violet-50/40 p-3 text-base outline-none focus:ring-2 focus:ring-violet-400" />
+        <textarea ref={input} id="nueva-tarea-texto" autoFocus rows={3} maxLength={600} value={texto} onChange={e => setTexto(e.target.value)} disabled={guardando} placeholder="Ej.: Preparar la propuesta de Manrique" className="w-full resize-none rounded-2xl border border-violet-200 bg-violet-50/40 p-3 text-base outline-none focus:ring-2 focus:ring-violet-400" />
         <p className="mt-2 text-xs text-slate-500">Se asignará a ti y aparecerá directamente en Tareas.</p>
         {errorForm && <p role="alert" className="mt-3 text-sm text-red-700">{errorForm}</p>}
         <div className="mt-5 flex gap-2"><button type="button" disabled={guardando} onClick={cerrar} className="min-h-12 flex-1 rounded-xl border border-slate-200 text-sm font-semibold">Cancelar</button><button type="submit" disabled={!texto.trim() || guardando} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-violet-600 text-sm font-semibold text-white disabled:opacity-40">{guardando ? <><Loader2 size={16} className="animate-spin" />Guardando…</> : 'Guardar tarea'}</button></div>
