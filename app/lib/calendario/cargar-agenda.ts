@@ -8,6 +8,7 @@ import 'server-only'
 import { createServiceClient } from '@/lib/supabase/service'
 import { getGoogleCalendarStatus, listCalendarEvents } from '@/lib/integrations/google-calendar'
 import { consultarGrabaciones } from '@/lib/grabaciones/consultar'
+import { contactoVisible } from '@/lib/reuniones/cliente-nuevo'
 import type { AgendaEvento } from '@/app/grabaciones/calendario/_components/agenda-calendar'
 
 const COLOR_RESERVA_WEB = '#f97316'
@@ -71,7 +72,8 @@ export async function cargarAgendaCalendario(opts: {
   let reunionesRows: any[] = []
   let reunionesError: string | null = null
   try {
-    const COLS = ['id, marca_id, titulo, fecha_hora, modalidad, lugar_enlace, notas, estado, google_event_id, duracion_min',
+    const COLS = ['id, marca_id, titulo, fecha_hora, modalidad, lugar_enlace, notas, estado, google_event_id, duracion_min, cliente_nuevo',
+                  'id, marca_id, titulo, fecha_hora, modalidad, lugar_enlace, notas, estado, google_event_id, duracion_min',
                   'id, marca_id, titulo, fecha_hora, modalidad, lugar_enlace, notas, estado, google_event_id',
                   'id, marca_id, titulo, fecha_hora, modalidad, lugar_enlace, notas, estado',
                   'id, marca_id, titulo, fecha_hora, modalidad, lugar_enlace, notas']
@@ -84,7 +86,7 @@ export async function cargarAgendaCalendario(opts: {
         .order('fecha_hora', { ascending: true })
       if (!r.error) { reunionesRows = r.data ?? []; reunionesError = null; break }
       reunionesError = 'No se pudieron actualizar las reuniones de la app. Vuelve a intentarlo.'
-      if (!/estado|google_event_id|duracion_min|schema cache|42703/i.test(r.error.message ?? '')) break
+      if (!/cliente_nuevo|estado|google_event_id|duracion_min|schema cache|42703/i.test(r.error.message ?? '')) break
     }
   } catch { reunionesError = 'No se pudieron actualizar las reuniones de la app. Vuelve a intentarlo.' }
 
@@ -105,7 +107,7 @@ export async function cargarAgendaCalendario(opts: {
   const marcasPermitidas = opts.marcasAcceso ? new Set(opts.marcasAcceso) : null
   const eventos: AgendaEvento[] = []
   const grabRows = (grabRes.ok ? grabRes.rows : []).filter((g) => !marcasPermitidas || marcasPermitidas.has(g.marca_id))
-  reunionesRows = reunionesRows.filter((r) => !marcasPermitidas || marcasPermitidas.has(r.marca_id))
+  reunionesRows = reunionesRows.filter((r) => (!r.marca_id && !!contactoVisible(r.cliente_nuevo)) || !marcasPermitidas || marcasPermitidas.has(r.marca_id))
   pubsRows = pubsRows.filter((p) => !marcasPermitidas || marcasPermitidas.has(p.marca_id))
   const idsDeLaApp = new Set([
     ...grabRows.map((g) => g.google_event_id),
@@ -155,6 +157,7 @@ export async function cargarAgendaCalendario(opts: {
     eventos.push({
       id: r.id,
       tipo: 'reunion',
+      clienteNuevo: contactoVisible(r.cliente_nuevo),
       fecha: ymd,
       hora: hm,
       titulo: r.titulo || `Reunión${marca ? ` con ${marca.nombre}` : ''}`,

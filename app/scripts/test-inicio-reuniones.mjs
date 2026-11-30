@@ -10,6 +10,7 @@ registerHooks({ resolve(specifier, context, next) {
     throw error
   }
 } })
+const { contactoVisible } = await import('../lib/reuniones/cliente-nuevo.ts')
 const { reunionesInicio } = await import('../lib/inicio/reuniones.ts')
 const { leerFiltrosCalendario, filtrosParaEnlace, mostrarReuniones } = await import('../app/grabaciones/calendario/_components/filtros.ts')
 const { calendarAccess } = await import('../lib/calendario/access.ts')
@@ -68,6 +69,7 @@ const service = { from(table) {
 const exported = {}
 runInNewContext(compiled, { exports: exported, Intl, Date, URL, console, require(name) {
   if (name === 'server-only') return {}
+  if (name.includes('cliente-nuevo')) return { contactoVisible }
   if (name.includes('supabase/service')) return { createServiceClient: () => service }
   if (name.includes('grabaciones/consultar')) return { consultarGrabaciones: async () => ({ ok: true, rows: [] }) }
   if (name.includes('google-calendar')) return {
@@ -84,6 +86,11 @@ assert.equal(agenda.reunionesError, null)
 const restricted = await exported.cargarAgendaCalendario({ desde: hoy, hasta: hoy, marcasAcceso: ['otra'] })
 assert.equal(restricted.eventos.some(e => e.marcaSlug === 'jdh-outdoor'), false)
 assert.equal(restricted.marcasTodas.some(m => m.id === brand.id), false)
+tables.marca_reuniones.push({ id: 'nuevo', marca_id: null, titulo: 'Cliente nuevo', fecha_hora: '2026-11-30T22:00:00Z', cliente_nuevo: { nombre: 'Prueba', correo: 'prueba@example.com', actorId: 'secreto', huella: 'interna' } })
+const conNuevo = await exported.cargarAgendaCalendario({ desde: hoy, hasta: hoy, marcasAcceso: ['otra'] })
+assert.equal(conNuevo.eventos.some(e => e.id === 'nuevo'), true)
+assert.equal(conNuevo.eventos.find(e => e.id === 'nuevo').clienteNuevo.actorId, undefined)
+assert.equal(conNuevo.eventos.some(e => e.id === jdh.id), false)
 failMeetings = true
 const failed = await exported.cargarAgendaCalendario({ desde: hoy, hasta: hoy, marcasAcceso: null })
 assert.match(failed.reunionesError, /No se pudieron actualizar/)

@@ -15,6 +15,7 @@ import { requireUser } from '@/lib/auth/get-user'
 import { createServiceClient } from '@/lib/supabase/service'
 import { getCalendarAccess } from '@/lib/calendario/access-server'
 import { ensureReunionCols } from '@/lib/reuniones/db'
+import { cancelarClienteNuevo } from '@/lib/calendario/agendar-cliente-nuevo'
 import { guardarEdicionAgenda } from '@/lib/calendario/editar-evento'
 import type { EdicionAgenda } from '@/lib/calendario/editar-validacion'
 import { updateTimedCalendarEvent, updateCalendarEvent, deleteCalendarEvent, getCalendarEvent } from '@/lib/integrations/google-calendar'
@@ -34,6 +35,8 @@ async function puedeEditarCalendario(): Promise<boolean> {
 function refrescar() {
   revalidatePath('/grabaciones/calendario')
   revalidatePath('/grabaciones')
+  revalidatePath('/inicio')
+  revalidatePath('/grabaciones/calendario/clientes-nuevos')
 }
 
 export async function editarDetalleAgenda(id: string, input: EdicionAgenda) {
@@ -194,7 +197,10 @@ export async function eliminarReunionCal(id: string): Promise<Result> {
   if (!(await puedeEditarCalendario())) return { ok: false, error: 'No tienes permiso para eliminar reuniones.' }
 
   const service = createServiceClient() as Service
-  let sel = await service.from('marca_reuniones').select('id, google_event_id').eq('id', id).maybeSingle()
+  let sel = await service.from('marca_reuniones').select('id, google_event_id, cliente_nuevo').eq('id', id).maybeSingle()
+  if (sel.error && /cliente_nuevo/i.test(sel.error.message ?? '')) {
+    sel = await service.from('marca_reuniones').select('id, google_event_id').eq('id', id).maybeSingle()
+  }
   if (sel.error && /google_event_id/i.test(sel.error.message ?? '')) {
     sel = await service.from('marca_reuniones').select('id').eq('id', id).maybeSingle()
   }
@@ -203,6 +209,11 @@ export async function eliminarReunionCal(id: string): Promise<Result> {
   if (sel.error) return { ok: false, error: sel.error.message }
   if (!sel.data) { refrescar(); return { ok: true } }  // ya no existe de verdad
 
+  if (sel.data.cliente_nuevo) {
+    const resultado = await cancelarClienteNuevo(id)
+    if (resultado.ok) refrescar()
+    return resultado
+  }
   const { error } = await service.from('marca_reuniones').delete().eq('id', id)
   if (error) return { ok: false, error: error.message }
 

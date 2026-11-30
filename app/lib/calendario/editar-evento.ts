@@ -27,6 +27,9 @@ export async function guardarEdicionAgenda(id: string, input: EdicionAgenda, act
     const row = (await db.query(`select * from ${tabla} where id=$1 for update`, [id])).rows[0]
     if (!row) throw new Error('El evento cambió o ya no existe. Actualiza el calendario.')
     const convertir = input.tipo !== input.origen
+    if (row.cliente_nuevo && convertir) throw new Error('Esta reunión pertenece a un cliente nuevo. Para una grabación, primero crea su marca.')
+    if (row.cliente_nuevo?.sincronizacion === 'pendiente') throw new Error('La invitación está pendiente. Reintenta desde la tarjeta original antes de editar el horario.')
+    if (row.cliente_nuevo && row.estado === 'cancelada') throw new Error('Esta reunión está cancelada y se conserva como historial.')
     if (convertir && input.origen === 'grabacion') {
       const linked = await db.query('select id from creative_batches where recording_id=$1 limit 1', [id])
       if (linked.rowCount) throw new Error('Esta grabación tiene un lote de guiones vinculado. Desvincula ese lote antes de convertirla en reunión; puedes editar sus horarios sin desvincularlo.')

@@ -11,6 +11,8 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { getCurrentMemberPermisos } from '@/lib/team/permisos-helper'
 import { getCalendarAccess } from '@/lib/calendario/access-server'
 import { correoCalendarioDe } from '@/lib/calendario/staff'
+import { contactoDesdeTexto, type ClienteNuevo } from '@/lib/reuniones/cliente-nuevo'
+import { ejecutarAgendarClienteNuevo } from '@/lib/calendario/agendar-cliente-nuevo'
 import { parseAgenda } from '@/lib/reuniones/parse-agenda'
 import { ejecutarAgendarGrabacion, ejecutarAgendarReunion } from '@/lib/calendario/agendar-web'
 
@@ -41,6 +43,8 @@ export type AgendaPreview =
   | {
       ok: true
       tipo: 'reunion' | 'grabacion'
+      clienteNuevo: boolean
+      contacto: Pick<ClienteNuevo, 'nombre' | 'correo'>
       marcaId: string | null
       fecha: string | null   // YYYY-MM-DD
       hora: string | null    // HH:MM (24h)
@@ -58,9 +62,8 @@ export async function interpretarAgenda(texto: string): Promise<AgendaPreview> {
 
   const service = createServiceClient() as Service
   const { data: marcasRaw } = await service.from('marcas').select('id, slug, nombre, emoji_marca, correos_clientes').order('nombre')
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const marcas = (marcasRaw ?? []) as any[]
-  if (marcas.length === 0) return { ok: false, error: 'No hay marcas configuradas.' }
+  const permisos = await getCurrentMemberPermisos()
+  const marcas = ((marcasRaw ?? []) as Array<{ id: string; slug: string; nombre: string; emoji_marca: string | null; correos_clientes: string[] | null }>).filter(m => !permisos?.marcasAcceso || permisos.marcasAcceso.includes(m.id))
 
   const parsed = await parseAgenda(t, marcas.map((m) => ({ slug: m.slug, nombre: m.nombre })))
   const marca = parsed.marcaSlug ? marcas.find((m) => m.slug === parsed.marcaSlug) : null
@@ -72,6 +75,8 @@ export async function interpretarAgenda(texto: string): Promise<AgendaPreview> {
   return {
     ok: true,
     tipo: parsed.tipo,
+    clienteNuevo: !!parsed.clienteNuevo,
+    contacto: contactoDesdeTexto(t),
     marcaId: marca?.id ?? null,
     fecha: parsed.fecha,
     hora: parsed.hora,
@@ -107,4 +112,11 @@ export async function agendarReunion(
   return ejecutarAgendarReunion(propio
     ? { ...input, correosGuardar: input.correosGuardar ?? input.correos, correos: [...new Set([...input.correos, propio])] }
     : input)
+}
+
+export async function agendarClienteNuevo(input: Parameters<typeof ejecutarAgendarClienteNuevo>[0]) {
+  const user = await requireUser()
+  if (!(await puedeAgendar())) return { ok: false as const, error: 'No tienes permiso para agendar reuniones.' }
+  const propio = await correoPropioSiNoDirector()
+  return ejecutarAgendarClienteNuevo(propio ? { ...input, invitados: [...new Set([...input.invitados, propio])] } : input, user.id)
 }

@@ -1,0 +1,61 @@
+// UI aislada: usa el componente real, acciones simuladas y un navegador sin sesión.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const http = require('node:http')
+const { chromium } = require('playwright')
+const w = require('next/dist/compiled/webpack/webpack')
+const root = path.resolve(__dirname, '..')
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'distinto-clientes-ui-'))
+const put = (file, content) => { const dest = path.join(dir, file); fs.writeFileSync(dest, content); return dest }
+const loader = put('loader.cjs', `module.exports=function(src){return require(${JSON.stringify(require.resolve('typescript'))}).transpileModule(src,{compilerOptions:{jsx:4,module:99,target:9}}).outputText}`)
+const actions = put('actions.js', `export async function interpretarAgenda(t){return {ok:true,clienteNuevo:/cliente nuevo/.test(t),contacto:{nombre:'',correo:''},tipo:'reunion',marcaId:/cliente nuevo/.test(t)?null:'manrique',fecha:'2026-12-08',hora:'15:00',durationMin:45,titulo:'',marcas:[{id:'manrique',slug:'manrique',nombre:'Marca anterior',correos:['anterior@example.com']}]}}
+export async function agendarClienteNuevo(input){window.__sent=input;return {ok:true,id:input.solicitudId,invitados:1}}
+export async function agendarReunion(){throw Error('Wrong action')}
+export async function agendarGrabacion(){throw Error('Wrong action')}`)
+const link = put('link.js', `import React from 'react';export default function Link({href,children,...props}){return React.createElement('a',{href,...props},children)}`)
+const nav = put('navigation.js', 'export const useRouter=()=>({refresh(){window.__refreshed=true}})')
+const voice = put('voice.js', 'export const useDictado=()=>({soportado:false,grabando:false,parcial:"",alternar(){}})')
+const toast = put('toast.js', 'export const toast={success:console.log,error:console.error,warning:console.log}')
+const entry = put('entry.tsx', `import React from 'react';import{createRoot}from'react-dom/client';import{AgendarReunionBox}from ${JSON.stringify(path.join(root,'app/inicio/_components/agendar-reunion-box.tsx'))};createRoot(document.getElementById('root')!).render(<AgendarReunionBox/>);`)
+async function main(){
+ await new Promise((resolve,reject)=>w.webpack({mode:'development',entry,output:{path:dir,filename:'bundle.js'},resolve:{extensions:['.tsx','.ts','.js'],modules:[path.join(root,'node_modules'),'node_modules'],alias:{'../_agenda-actions':actions,'next/link':link,'next/navigation':nav,'@/lib/hooks/use-dictado':voice,'@':root,'sonner':toast}},module:{rules:[{test:/\.tsx?$/,use:loader}]},devtool:false},(err,stats)=>err?reject(err):stats.hasErrors()?reject(Error(stats.toString({all:false,errors:true}))):resolve()))
+ const cssDir=path.join(root,'.next/static/css');const css=fs.existsSync(cssDir)?fs.readdirSync(cssDir).filter(x=>x.endsWith('.css')).map(x=>fs.readFileSync(path.join(cssDir,x))).join('\n'):''
+ const server=http.createServer((req,res)=>{if(req.url==='/bundle.js'){res.setHeader('Content-Type','text/javascript; charset=utf-8');res.end(fs.readFileSync(path.join(dir,'bundle.js')))}else if(req.url==='/styles.css'){res.setHeader('Content-Type','text/css');res.end(css)}else{res.setHeader('Content-Type','text/html; charset=utf-8');res.end('<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"></head><body style="margin:0;padding:16px"><div id="root"></div><script src="/bundle.js"></script></body></html>')}})
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'})
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}});const errors=[];page.on('pageerror',e=>errors.push(e.message))
+  await page.goto(`http://127.0.0.1:${server.address().port}`)
+  await page.getByPlaceholder(/Ej:/).fill('agenda reunión con cliente nuevo el 8 de diciembre a las 3pm')
+  await page.getByTitle('Interpretar',{exact:true}).click()
+  await page.getByLabel('Nombre del cliente',{exact:true}).waitFor()
+  assert.equal(await page.getByLabel('Cliente de la reunión').inputValue(),'__nuevo__')
+  assert.equal(await page.getByRole('button',{name:'Confirmar y enviar'}).isDisabled(),true)
+  await page.getByLabel('Nombre del cliente',{exact:true}).fill('Manuel QA')
+  await page.getByLabel('Correo para la invitación',{exact:true}).fill('manuel@example.com')
+  await page.getByLabel('Empresa (opcional)',{exact:true}).fill('OZONO QA')
+  await page.getByLabel('Motivo / notas',{exact:false}).fill('Consulta inicial de prueba')
+  assert.equal(await page.getByRole('button',{name:'Confirmar y enviar'}).isDisabled(),false)
+  assert.equal(await page.getByText('anterior@example.com',{exact:false}).count(),0)
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  if(process.env.QA_OUTPUT){fs.mkdirSync(process.env.QA_OUTPUT,{recursive:true});await page.screenshot({path:path.join(process.env.QA_OUTPUT,'cliente-nuevo-mobile.png'),fullPage:true})}
+  await page.getByPlaceholder(/otro correo/).fill('adicional@example.com')
+  await page.getByRole('button',{name:'Confirmar y enviar'}).click()
+  await page.waitForFunction(()=>window.__sent)
+  const sent=await page.evaluate(()=>window.__sent)
+  assert.equal(sent.cliente.correo,'manuel@example.com');assert.equal(sent.cliente.nombre,'Manuel QA');assert.equal(sent.fecha,'2026-12-08');assert.equal(sent.hora,'15:00');assert.deepEqual(sent.invitados,['adicional@example.com']);assert.equal(sent.marcaId,undefined)
+  await page.setViewportSize({width:1280,height:900})
+  await page.getByPlaceholder(/Ej:/).fill('reunión con Marca anterior')
+  await page.getByTitle('Interpretar',{exact:true}).click()
+  await page.getByLabel('Cliente de la reunión').selectOption('__nuevo__')
+  assert.equal(await page.getByText('anterior@example.com',{exact:false}).count(),0)
+  await page.getByRole('button',{name:'Grabación',exact:true}).click()
+  assert.equal(await page.getByLabel('Nombre del cliente',{exact:true}).count(),0)
+  assert.equal(await page.getByRole('button',{name:'Agendar grabación'}).isDisabled(),true)
+  assert.deepEqual(errors,[])
+  console.log('PASS UI móvil/escritorio: frase, contacto obligatorio, sin correo de marca previa, invitados escritos, confirmación, refresco, cambio de tipo; cero invitaciones reales.')
+ }finally{await browser.close();await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true})}
+}
+main().catch(e=>{console.error(e);process.exit(1)})

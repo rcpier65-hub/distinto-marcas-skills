@@ -10,12 +10,14 @@
 // para que la UI le pida al usuario completarlos. Pedro 25-ago-2026.
 
 import { ymdLima } from '@/lib/fechas/hoy'
+import { esReunionClienteNuevo } from './cliente-nuevo'
 import { fechaExplicita, fechaValida } from './fecha-explicita'
 
 export type AgendaParsed = {
   /* 'grabacion' si la frase habla de grabar ("grabación el 10 de octubre").
      Pedro 24-sep-2026. */
   tipo: 'reunion' | 'grabacion'
+  clienteNuevo?: boolean
   marcaSlug: string | null
   fecha: string | null   // YYYY-MM-DD (Lima)
   hora: string | null    // HH:MM (24h)
@@ -53,7 +55,7 @@ Devuelve SOLO JSON válido con esta estructura exacta:
   "durationMin": número en minutos (default 45),
   "titulo": "asunto PROFESIONAL de la reunión. Si el usuario menciona el MOTIVO/TEMA, inclúyelo SIEMPRE, ej. 'agenda reunión vid natur para revisión de la web' → 'Revisión de la web · Vid Natur'. Sin motivo → 'Reunión con {nombre de la marca}'"
 }
-Reglas: NO inventes fecha ni hora si el usuario no las dijo (deja null). Una fecha explícita con día y mes SIEMPRE tiene prioridad sobre el día de la semana: 'jueves 01 de octubre' significa 1 de octubre, nunca el jueves más cercano. Sin año, usa la próxima ocurrencia de ese día y mes; respeta el año si está escrito. Solo 'el martes' SIN fecha explícita = el PRÓXIMO martes. NUNCA descartes el motivo de la reunión si el usuario lo dijo. Responde SOLO el JSON.`
+Reglas: Si dice cliente nuevo, nuevo cliente o prospecto, marcaSlug debe ser null; nunca lo vincules a una marca existente. NO inventes fecha ni hora si el usuario no las dijo (deja null). Una fecha explícita con día y mes SIEMPRE tiene prioridad sobre el día de la semana: 'jueves 01 de octubre' significa 1 de octubre, nunca el jueves más cercano. Sin año, usa la próxima ocurrencia de ese día y mes; respeta el año si está escrito. Solo 'el martes' SIN fecha explícita = el PRÓXIMO martes. NUNCA descartes el motivo de la reunión si el usuario lo dijo. Responde SOLO el JSON.`
 
   try {
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -118,9 +120,14 @@ function parseFallback(texto: string, marcas: MarcaLite[], now: Date): AgendaPar
   }
   // Hora: "10am", "3 pm", "15:00", "10:30".
   let hora: string | null = null
-  const mHM = t.match(/\b(\d{1,2}):(\d{2})\b/)
+  const mHM = t.match(/\b(\d{1,2}):(\d{2})\s*(am|pm|a\.?\s?m\.?|p\.?\s?m\.?)?/)
   const mAP = t.match(/\b(\d{1,2})\s*(am|pm|a\.?m\.?|p\.?m\.?)\b/)
-  if (mHM) hora = `${mHM[1].padStart(2, '0')}:${mHM[2]}`
+  if (mHM) {
+    let h = Number(mHM[1])
+    if (mHM[3] && /p/.test(mHM[3]) && h < 12) h += 12
+    if (mHM[3] && /a/.test(mHM[3]) && h === 12) h = 0
+    hora = `${String(h).padStart(2, '0')}:${mHM[2]}`
+  }
   else if (mAP) {
     let h = parseInt(mAP[1], 10)
     const pm = /p/.test(mAP[2])
@@ -176,18 +183,20 @@ export async function parseAgenda(texto: string, marcas: MarcaLite[], now = new 
   const ia = await parseConOpenAI(texto, marcas, now)
   // Si la IA no resolvió todo (o no hay key), completamos con el fallback.
   const fb = parseFallback(texto, marcas, now)
+  const clienteNuevo = esReunionClienteNuevo(texto) && !esGrabacion(texto)
   const tipo = esGrabacion(texto) ? 'grabacion' : 'reunion'
   const hora = ia?.hora ?? fb.hora
   const rango = duracionPorRango(texto, hora)
   return {
     tipo,
-    marcaSlug: ia?.marcaSlug ?? fb.marcaSlug,
+    clienteNuevo,
+    marcaSlug: clienteNuevo ? null : ia?.marcaSlug ?? fb.marcaSlug,
     // An invalid explicit date must ask for clarification, never become "Thursday".
     fecha: explicita.encontrada ? explicita.fecha : ia?.fecha ?? fb.fecha,
     hora,
     // 1) Rango en la frase ("de 10 a 12") manda. 2) Grabación: 2 h por defecto
     // (reunión, 45 min) salvo que la frase diga una duración ("1 hora", "90 min").
     durationMin: rango ?? (tipo === 'grabacion' && !(ia && /\b(\d+)\s*(h|hora|min)/i.test(texto)) ? 120 : ia?.durationMin ?? fb.durationMin),
-    titulo: ia?.titulo ?? fb.titulo,
+    titulo: clienteNuevo ? '' : ia?.titulo ?? fb.titulo,
   }
 }

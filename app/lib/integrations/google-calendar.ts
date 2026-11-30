@@ -269,6 +269,8 @@ export async function createCalendarEvent(input: EventInput): Promise<{ ok: true
 }
 
 export type ReunionEventInput = {
+  /** ID determinista para reintentos de una solicitud ya guardada. */
+  eventId?: string
   summary: string
   description?: string
   fecha: string          // YYYY-MM-DD (fecha de la reunión)
@@ -290,6 +292,7 @@ export type ReunionEventInput = {
 export async function createReunionEvent(
   input: ReunionEventInput,
 ): Promise<{ ok: true; eventId: string; meetLink: string | null } | { ok: false; error: string }> {
+  if (input.eventId && !/^[a-v0-9]{5,1024}$/.test(input.eventId)) return { ok: false, error: 'ID de evento inválido.' }
   const token = await getValidAccessToken()
   if (!token) return { ok: false, error: 'not_connected' }
 
@@ -314,9 +317,11 @@ export async function createReunionEvent(
   const calId = await getGrabacionesCalendarId(token)
   const sendUpdates = input.enviarInvitacion ? 'all' : 'none'
   const res = await fetch(`${CAL_API}/calendars/${encodeURIComponent(calId)}/events?conferenceDataVersion=1&sendUpdates=${sendUpdates}`, {
+    signal: AbortSignal.timeout(15000),
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      ...(input.eventId ? { id: input.eventId } : {}),
       summary: input.summary,
       description: input.description,
       start: { dateTime: `${input.fecha}T${horaHM}:00`, timeZone: 'America/Lima' },
@@ -328,7 +333,16 @@ export async function createReunionEvent(
       },
     }),
   })
-  const data = await res.json()
+  let data = await res.json()
+  // Un reintento después de perder la respuesta no vuelve a invitar al cliente.
+  if (res.status === 409 && input.eventId) {
+    const existing = await fetch(`${CAL_API}/calendars/${encodeURIComponent(calId)}/events/${input.eventId}`, {
+      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12000),
+    })
+    if (!existing.ok) return { ok: false, error: 'El evento ya existe, pero no se pudo recuperar. Revisa el calendario antes de reintentar.' }
+    data = await existing.json()
+    if (data.status === 'cancelled') return { ok: false, error: 'Esta reunión ya fue cancelada. Prepara una nueva reunión.' }
+  } else
   if (!res.ok) return { ok: false, error: data.error?.message ?? `HTTP ${res.status}` }
 
   const meetLink: string | null =
@@ -553,6 +567,7 @@ export async function deleteCalendarEvent(eventId: string): Promise<{ ok: true }
   for (const calId of [...new Set([grabCal, 'primary'])]) {
     const res = await fetch(`${CAL_API}/calendars/${encodeURIComponent(calId)}/events/${eventId}`, {
       method: 'DELETE',
+      signal: AbortSignal.timeout(12000),
       headers: { Authorization: `Bearer ${token}` },
     })
     ultimo = res.status

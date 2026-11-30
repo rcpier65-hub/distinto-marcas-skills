@@ -215,7 +215,7 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
   // Si el acceso es restringido, un evento externo sin marca no se muestra.
   const slugsPermitidos = p?.marcasAcceso ? new Set(agendaInicio.agenda?.marcasTodas
     .filter(m => p.marcasAcceso!.includes(m.id)).map(m => m.slug)) : null
-  const reuniones = reunionesInicio(agendaEventos.filter(e => !slugsPermitidos || !!e.marcaSlug && slugsPermitidos.has(e.marcaSlug)), reunionesPublicaciones, hoy)
+  const reuniones = reunionesInicio(agendaEventos.filter(e => !!e.clienteNuevo || !slugsPermitidos || !!e.marcaSlug && slugsPermitidos.has(e.marcaSlug)), reunionesPublicaciones, hoy)
 
   /* Grabaciones próximas — aviso "tienes grabación el día X" para quien VA a
      grabar. Pedro: 'editor y Lorena deben verlo. Ailyn no porque no graba'. La

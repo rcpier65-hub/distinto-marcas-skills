@@ -47,7 +47,7 @@ export function EventoModal({ e, esDirector, onCerrar }: { e: AgendaEvento; esDi
   const esGoogle = e.tipo === 'gcal' || !!e.origenGoogle
   const esGrabacionApp = e.tipo === 'grabacion' && !esGoogle
   const esReunionApp = e.tipo === 'reunion' && !esGoogle
-  const editable = esDirector && (esGoogle || esGrabacionApp || esReunionApp)
+  const editable = esDirector && (esGoogle || esGrabacionApp || esReunionApp) && !(e.clienteNuevo && e.estado === 'cancelada')
   /* Todos los eventos conservan su título al editarse. */
   const tituloEditable = editable
   /* Inicio y fin editables también para reuniones. */
@@ -95,7 +95,7 @@ export function EventoModal({ e, esDirector, onCerrar }: { e: AgendaEvento; esDi
   }
 
   async function eliminar() {
-    const que = esGrabacionApp ? 'cancelar esta grabación' : `eliminar "${e.titulo}"`
+    const que = e.clienteNuevo ? 'cancelar esta reunión conservando su historial' : esGrabacionApp ? 'cancelar esta grabación' : `eliminar "${e.titulo}"`
     if (!window.confirm(`¿Seguro que quieres ${que}? También se quita de Google Calendar.`)) return
     setGuardando(true)
     try {
@@ -106,8 +106,8 @@ export function EventoModal({ e, esDirector, onCerrar }: { e: AgendaEvento; esDi
       } else if (esReunionApp) {
         const r = await eliminarReunionCal(e.id)
         if (!r.ok) { toast.error(r.error); return }
-        if (r.gcalError) toast.warning(`Eliminada en la app, pero Google Calendar falló (${r.gcalError}).`, { duration: 8000 })
-        listo('Reunión eliminada')
+        if (r.gcalError) toast.warning(`Retirada de la agenda, pero Google Calendar falló (${r.gcalError}).`, { duration: 8000 })
+        listo(e.clienteNuevo ? 'Reunión cancelada; historial conservado' : 'Reunión eliminada')
       } else if (esGrabacionApp) {
         const r = await updateGrabacionEstado({ id: e.id, estado: 'cancelada' })
         if (!r.ok) { toast.error(r.error); return }
@@ -181,7 +181,7 @@ export function EventoModal({ e, esDirector, onCerrar }: { e: AgendaEvento; esDi
               <select aria-label="Tipo de evento" className={campo} value={tipo} disabled={guardando}
                 onChange={ev => { const t = ev.target.value as TipoAgendaEditable; setTipo(t); setCrearMeet(false); if (t === 'reunion') setTodoElDia(false) }}>
                 <option value="reunion">Reunión</option>
-                <option value="grabacion">Grabación</option>
+                {!e.clienteNuevo && <option value="grabacion">Grabación</option>}
                 {esGoogle && <option value="gcal">Otro evento</option>}
               </select>
             </label>
@@ -226,6 +226,17 @@ export function EventoModal({ e, esDirector, onCerrar }: { e: AgendaEvento; esDi
               Estado: <span style={{ padding: '2px 8px', borderRadius: 999, background: '#f1f5f9', textTransform: 'capitalize' }}>{e.estado}</span>
               {e.videosGrabados != null && <span> · {e.videosGrabados} videos</span>}
             </div>
+          )}
+          {e.clienteNuevo && (
+            <section className="rounded-xl border border-violet-100 bg-violet-50 p-3 text-sm space-y-1 break-words">
+              <div className="text-xs font-semibold text-violet-700">Cliente nuevo</div>
+              <div className="font-semibold">{e.clienteNuevo.nombre}</div>
+              <div>{e.clienteNuevo.correo}</div>
+              {e.clienteNuevo.empresa && <div>{e.clienteNuevo.empresa}</div>}
+              {e.clienteNuevo.telefono && <div>{e.clienteNuevo.telefono}</div>}
+              <div className="text-xs text-slate-600">{e.clienteNuevo.sincronizacion === 'confirmada' ? 'Invitación enviada' : 'Invitación pendiente de confirmar'}</div>
+              <Link href="/grabaciones/calendario/clientes-nuevos" onClick={onCerrar} className="inline-block text-violet-700 underline">Ver historial</Link>
+            </section>
           )}
           {e.notas && <p style={{ fontSize: 13, color: '#475569', whiteSpace: 'pre-wrap', margin: 0 }}>{e.notas}</p>}
 
@@ -273,7 +284,7 @@ export function EventoModal({ e, esDirector, onCerrar }: { e: AgendaEvento; esDi
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', borderTop: '1px solid #f1f1f3' }}>
             <button type="button" onClick={eliminar} disabled={guardando}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 10, border: '1px solid #fecaca', background: '#fff', color: '#dc2626', fontSize: 12.5, fontWeight: 500, cursor: 'pointer' }}>
-              <Trash2 size={15} /> {esGrabacionApp ? 'Cancelar grabación' : 'Eliminar'}
+              <Trash2 size={15} /> {e.clienteNuevo ? 'Cancelar reunión' : esGrabacionApp ? 'Cancelar grabación' : 'Eliminar'}
             </button>
             <div style={{ flex: 1 }} />
             <button type="button" onClick={onCerrar}

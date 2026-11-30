@@ -44,6 +44,7 @@ export type AgendaEvento = {
   /* Evento que vive solo en Google (agendado allá) aunque se muestre como
      grabación/reunión: se ofrece Vincular, no las acciones de la app. */
   origenGoogle?: boolean
+  clienteNuevo?: import('@/lib/reuniones/cliente-nuevo').ClienteNuevoVisible
 }
 
 type MarcaLite = { slug: string; nombre: string; emoji: string | null; color: string }

@@ -1,15 +1,18 @@
 'use client'
 
-/* Asistente "Agendar reunión" — cuadro en el inicio (solo directores). El usuario
+/* Asistente "Agendar reunión" — cuadro en el inicio (usuarios con permiso de agenda). El usuario
    escribe/dicta "agenda para Manrique mañana 10am", la IA lo interpreta, se
    muestra una tarjeta de confirmación y al confirmar se crea el evento en Google
    Calendar + Google manda la invitación por correo. Pedro 25-ago-2026. */
 
 import { useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import type { ClienteNuevo } from '@/lib/reuniones/cliente-nuevo'
 import { toast } from 'sonner'
 import { CalendarClock, Mic, MicOff, Send, Check, X, Video, Users, Loader2, Clapperboard, Handshake } from 'lucide-react'
 import { useDictado } from '@/lib/hooks/use-dictado'
-import { interpretarAgenda, agendarReunion, agendarGrabacion, type AgendaPreview } from '../_agenda-actions'
+import { interpretarAgenda, agendarReunion, agendarGrabacion, agendarClienteNuevo, type AgendaPreview } from '../_agenda-actions'
 
 type PreviewOk = Extract<AgendaPreview, { ok: true }>
 
@@ -31,6 +34,11 @@ function horaBonita(hm: string): string {
 }
 
 export function AgendarReunionBox() {
+  const router = useRouter()
+  const [clienteNuevo, setClienteNuevo] = useState(false)
+  const [cliente, setCliente] = useState<ClienteNuevo>({ nombre: '', correo: '', empresa: '', telefono: '' })
+  const [notas, setNotas] = useState('')
+  const [solicitudId, setSolicitudId] = useState('')
   const [texto, setTexto] = useState('')
   const [interpretando, setInterpretando] = useState(false)
   const [preview, setPreview] = useState<PreviewOk | null>(null)
@@ -53,8 +61,8 @@ export function AgendarReunionBox() {
   const [hora, setHora] = useState('')
   const [duracion, setDuracion] = useState(45)
 
-  const marca = preview?.marcas.find((m) => m.id === marcaId) ?? null
-  const tituloDefault = tipo === 'grabacion'
+  const marca = clienteNuevo ? null : preview?.marcas.find((m) => m.id === marcaId) ?? null
+  const tituloDefault = clienteNuevo ? `Reunión inicial con ${cliente.empresa.trim() || cliente.nombre.trim() || 'cliente nuevo'}` : tipo === 'grabacion'
     ? `Grabación – ${marca?.nombre ?? 'marca'}`
     : `Reunión con ${marca?.nombre ?? 'la marca'}`
 
@@ -63,17 +71,19 @@ export function AgendarReunionBox() {
     onError: (m) => toast.error(m),
   })
 
-  async function interpretar() {
-    const t = texto.trim()
+  async function interpretar(frase?: string) {
+    const t = (frase ?? texto).trim()
     if (!t || interpretando) return
     setInterpretando(true)
-    const r = await interpretarAgenda(t)
-    setInterpretando(false)
-    if (r.ok) {
-      setPreview(r); setCorreoManual(''); setStaffSel({}); setExtras([]); setExtraVal(''); setTituloEdit(r.titulo)
-      setTipo(r.tipo); setMarcaId(r.marcaId ?? ''); setFecha(r.fecha ?? ''); setHora(r.hora ?? ''); setDuracion(r.durationMin)
-    }
-    else toast.error(r.error)
+    try {
+      const r = await interpretarAgenda(t)
+      if (r.ok) {
+        setPreview(r); setCorreoManual(''); setStaffSel({}); setExtras([]); setExtraVal(''); setTituloEdit(r.titulo)
+        setClienteNuevo(r.clienteNuevo); setCliente({ ...r.contacto, empresa: '', telefono: '' }); setNotas(''); setSolicitudId(crypto.randomUUID())
+        setTipo(r.tipo); setMarcaId(r.clienteNuevo ? '' : r.marcaId ?? ''); setFecha(r.fecha ?? ''); setHora(r.hora ?? ''); setDuracion(r.durationMin)
+      } else toast.error(r.error)
+    } catch { toast.error('No se pudo preparar la reunión. Intenta nuevamente.') }
+    finally { setInterpretando(false) }
   }
 
   /* Agrega lo tipeado en "otro correo" a la lista de extras (chips). */
@@ -85,53 +95,67 @@ export function AgendarReunionBox() {
   }
 
   async function confirmar() {
-    if (!preview || !marca || agendando) return
+    if (!preview || (!clienteNuevo && !marca) || agendando) return
     if (!fecha || !hora) { toast.error('Falta la fecha o la hora.'); return }
     const titulo = tituloEdit.trim() || tituloDefault
+    const pendientes = extraVal.split(/[,;\s]+/).map(c => c.trim().toLowerCase()).filter(Boolean)
+    if (pendientes.some(c => !EMAIL_RE.test(c))) { toast.error('Revisa el correo adicional.'); return }
+    const adicionales = [...new Set([...extras, ...pendientes])]
     const staff = STAFF_DISTINTO.filter((s) => staffSel[s.email]).map((s) => s.email)
     setAgendando(true)
+    try {
+      if (clienteNuevo) {
+        const r = await agendarClienteNuevo({ solicitudId, cliente, fecha, hora, durationMin: duracion, titulo, notas, invitados: [...staff, ...adicionales] })
+        if (r.ok) {
+          toast.success('Reunión guardada e invitación enviada. Puedes verla en el historial de clientes nuevos.')
+          setPreview(null); setTexto(''); router.refresh()
+        } else toast.error(r.error, { duration: 10000 })
+        return
+      }
+      if (!marca) return
+      if (tipo === 'grabacion') {
+        /* La grabación ya invita sola a los correos de la marca; acá sumamos
+           staff y correos extra. */
+        const r = await agendarGrabacion({ marcaSlug: marca.slug, fecha, hora, durationMin: duracion, titulo, invitados: [...staff, ...adicionales] })
+        setAgendando(false)
+        if (r.ok) { toast.success('✅ Grabación agendada (también en Google Calendar).'); setPreview(null); setTexto(''); router.refresh() }
+        else toast.error(r.error)
+        return
+      }
 
-    if (tipo === 'grabacion') {
-      /* La grabación ya invita sola a los correos de la marca; acá sumamos
-         staff y correos extra. */
-      const r = await agendarGrabacion({ marcaSlug: marca.slug, fecha, hora, durationMin: duracion, titulo, invitados: [...staff, ...extras] })
+      // Correos del CLIENTE: los de la marca, o el que se escribió a mano.
+      const correosCliente = marca.correos.length > 0
+        ? marca.correos
+        : correoManual.split(/[,;\s]+/).map((c) => c.trim()).filter((c) => /@.+\./.test(c))
+      // + staff seleccionado + correos libres. Todo recibe la invitación,
+      // pero en la marca solo se guardan los del cliente (correosGuardar).
+      const correos = [...new Set([...correosCliente, ...staff, ...adicionales].map((c) => c.toLowerCase()))]
+      const r = await agendarReunion({
+        marcaId: marca.id,
+        marcaNombre: marca.nombre,
+        fecha,
+        hora,
+        durationMin: duracion,
+        titulo,
+        correos,
+        correosGuardar: correosCliente,
+        guardarCorreos: marca.correos.length === 0 && guardarCorreo && correosCliente.length > 0,
+      })
       setAgendando(false)
-      if (r.ok) { toast.success('✅ Grabación agendada (también en Google Calendar).'); setPreview(null); setTexto('') }
-      else toast.error(r.error)
-      return
-    }
-
-    // Correos del CLIENTE: los de la marca, o el que se escribió a mano.
-    const correosCliente = marca.correos.length > 0
-      ? marca.correos
-      : correoManual.split(/[,;\s]+/).map((c) => c.trim()).filter((c) => /@.+\./.test(c))
-    // + staff seleccionado + correos libres. Todo recibe la invitación,
-    // pero en la marca solo se guardan los del cliente (correosGuardar).
-    const correos = [...new Set([...correosCliente, ...staff, ...extras].map((c) => c.toLowerCase()))]
-    const r = await agendarReunion({
-      marcaId: marca.id,
-      marcaNombre: marca.nombre,
-      fecha,
-      hora,
-      durationMin: duracion,
-      titulo,
-      correos,
-      correosGuardar: correosCliente,
-      guardarCorreos: marca.correos.length === 0 && guardarCorreo && correosCliente.length > 0,
-    })
-    setAgendando(false)
-    if (r.ok) {
-      toast.success(r.invitados > 0
-        ? `✅ Reunión agendada — invitación enviada a ${r.invitados} correo(s).`
-        : '✅ Reunión agendada en el calendario (sin invitados por correo).')
-      setPreview(null); setTexto('')
-    } else {
-      toast.error(r.error)
-    }
+      if (r.ok) {
+        toast.success(r.invitados > 0
+          ? `✅ Reunión agendada — invitación enviada a ${r.invitados} correo(s).`
+          : '✅ Reunión agendada en el calendario (sin invitados por correo).')
+        setPreview(null); setTexto(''); router.refresh()
+      } else {
+        toast.error(r.error)
+      }
+    } catch { toast.error('No se pudo confirmar el envío. Reintenta con esta misma tarjeta o revisa el historial.') }
+    finally { setAgendando(false) }
   }
 
   const sinCorreo = tipo === 'reunion' && !!marca && marca.correos.length === 0
-  const listo = !!marca && !!fecha && !!hora
+  const listo = (clienteNuevo ? !!cliente.nombre.trim() && EMAIL_RE.test(cliente.correo.trim()) : !!marca) && !!fecha && !!hora
 
   return (
     <section className="rounded-2xl border bg-card p-4 sm:p-5" style={{ borderColor: 'rgba(113,112,255,0.25)' }}>
@@ -145,6 +169,10 @@ export function AgendarReunionBox() {
         </div>
       </div>
 
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs">
+        {!preview && <button type="button" onClick={() => interpretar('reunión con cliente nuevo')} disabled={interpretando} className="font-semibold text-violet-700">+ Reunión con cliente nuevo</button>}
+        <Link href="/grabaciones/calendario/clientes-nuevos" className="font-medium text-violet-700">Historial de clientes nuevos →</Link>
+      </div>
       {!preview ? (
         <>
           <div className="mt-3 flex items-center gap-2 rounded-xl border bg-background px-2 py-1.5">
@@ -152,7 +180,7 @@ export function AgendarReunionBox() {
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); interpretar() } }}
-              placeholder='Ej: "grabación con Kintu el 10 de octubre a las 11am"'
+              placeholder='Ej: "reunión con cliente nuevo el 8 de diciembre a las 3pm"'
               disabled={interpretando}
               className="flex-1 min-w-0 bg-transparent outline-none text-[14px] px-1.5"
             />
@@ -163,7 +191,7 @@ export function AgendarReunionBox() {
                 {grabando ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
               </button>
             )}
-            <button type="button" onClick={interpretar} disabled={!texto.trim() || interpretando} title="Interpretar"
+            <button type="button" onClick={() => interpretar()} disabled={!texto.trim() || interpretando} title="Interpretar"
               className="w-9 h-9 rounded-lg inline-flex items-center justify-center shrink-0 text-white disabled:opacity-50"
               style={{ background: 'linear-gradient(135deg,#7170ff,#ba41f7)' }}>
               {interpretando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
@@ -177,14 +205,14 @@ export function AgendarReunionBox() {
         </>
       ) : (
         /* ===== Tarjeta de confirmación ===== */
-        <div className="mt-3 rounded-xl border p-3.5" style={{ borderColor: '#c7d2fe', background: '#f5f3ff' }}>
+        <fieldset disabled={agendando} className="mt-3 min-w-0 rounded-xl border p-3.5" style={{ borderColor: '#c7d2fe', background: '#f5f3ff' }}>
           {/* Asunto editable: tal cual quede acá le llega al cliente en la
               invitación de Google. */}
           {/* Tipo: Reunión / Grabación */}
           <div className="flex items-center gap-1.5 mb-2.5">
             {([['reunion', 'Reunión', Handshake], ['grabacion', 'Grabación', Clapperboard]] as const).map(([id, label, Icon]) => (
               <button key={id} type="button"
-                onClick={() => { setTipo(id); setDuracion((d) => (id === 'grabacion' && d === 45 ? 120 : id === 'reunion' && d === 120 ? 45 : d)) }}
+                onClick={() => { setTipo(id); if (id === 'grabacion') { setClienteNuevo(false); setMarcaId(''); setTituloEdit('') } setDuracion((d) => (id === 'grabacion' && d === 45 ? 120 : id === 'reunion' && d === 120 ? 45 : d)) }}
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[12.5px] font-semibold transition-colors"
                 style={tipo === id
                   ? { background: '#7c3aed', color: '#fff', border: '1px solid #7c3aed' }
@@ -194,16 +222,35 @@ export function AgendarReunionBox() {
             ))}
           </div>
 
-          {/* Marca (obligatoria) */}
+          {/* Una reunión puede ser de una marca o de un cliente nuevo. */}
           <div className="flex items-center gap-2 mb-2.5">
-            <select value={marcaId} onChange={(e) => setMarcaId(e.target.value)}
+            <select aria-label="Cliente de la reunión" value={clienteNuevo ? '__nuevo__' : marcaId} onChange={(e) => {
+              const nuevo = e.target.value === '__nuevo__'
+              setClienteNuevo(nuevo); setMarcaId(nuevo ? '' : e.target.value); setTituloEdit(''); setCorreoManual(''); setStaffSel({}); setExtras([]); setExtraVal('')
+            }}
               className="flex-1 min-w-0 h-9 rounded-lg border bg-white px-2.5 text-[13.5px] font-medium outline-none focus:ring-2 focus:ring-[#7170ff]/40"
-              style={{ borderColor: marca ? '#ddd6fe' : '#f59e0b' }}>
-              <option value="">{marca ? '' : '¿De qué marca? Elige…'}</option>
+              style={{ borderColor: marca || clienteNuevo ? '#ddd6fe' : '#f59e0b' }}>
+              <option value="">Elige una marca o cliente nuevo…</option>
+              {tipo === 'reunion' && <option value="__nuevo__">Reunión con cliente nuevo</option>}
               {preview.marcas.map((m) => <option key={m.id} value={m.id}>{m.emoji ? `${m.emoji} ` : ''}{m.nombre}</option>)}
             </select>
           </div>
 
+          {clienteNuevo && (
+            <div className="mb-3 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-white/70 p-3">
+              {([['nombre', 'Nombre del cliente', 'text', 120], ['correo', 'Correo para la invitación', 'email', 254], ['empresa', 'Empresa (opcional)', 'text', 160], ['telefono', 'Teléfono (opcional)', 'tel', 50]] as const).map(([key, label, type, maxLength]) => (
+                <label key={key} className="text-xs font-medium text-slate-700 flex flex-col gap-1">
+                  {label}
+                  <input type={type} required={key === 'nombre' || key === 'correo'} maxLength={maxLength} value={cliente[key]} onChange={e => setCliente(c => ({ ...c, [key]: e.target.value }))}
+                    className="w-full min-w-0 rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet-300" />
+                </label>
+              ))}
+              <label className="sm:col-span-2 text-xs font-medium text-slate-700 flex flex-col gap-1">Motivo / notas (opcional, visible en la invitación)
+                <textarea value={notas} onChange={e => setNotas(e.target.value)} maxLength={4000} rows={2} className="w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm" />
+              </label>
+              <p className="sm:col-span-2 text-xs text-violet-700">Quedará en el historial de clientes nuevos, sin crear una marca. Revisa el correo antes de enviar.</p>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <input
               value={tituloEdit}
@@ -284,7 +331,6 @@ export function AgendarReunionBox() {
                   value={extraVal}
                   onChange={(e) => setExtraVal(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); agregarExtra() } }}
-                  onBlur={agregarExtra}
                   placeholder="otro correo… (Enter para agregar)"
                   className="flex-1 min-w-[180px] rounded-lg border bg-white px-2.5 py-1.5 text-[12.5px] outline-none focus:ring-2 focus:ring-[#7170ff]/40"
                 />
@@ -302,7 +348,7 @@ export function AgendarReunionBox() {
               <X className="w-4 h-4" /> Cancelar
             </button>
           </div>
-        </div>
+        </fieldset>
       )}
     </section>
   )
