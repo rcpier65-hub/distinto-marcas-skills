@@ -87,18 +87,9 @@ export type InicioData = {
     marcadaHoy: boolean
     modulo: 'editor' | 'diseno' | 'comentarios'
   }>
-  /* Reuniones programadas (publicaciones con reunion_hora). Solo a
-     futuro, ordenadas por fecha+hora. Caen acá solo si el user tiene
-     acceso a algún módulo de tareas (editor/diseno/publicaciones). */
-  reuniones: Array<{
-    id: string
-    titulo: string
-    marca: string
-    marcaColor: string
-    cuando: string  /* 'Hoy', 'lun 12 jun', etc. */
-    hora: string    /* '10:00 AM' / '—' */
-    esHoy: boolean
-  }>
+  /* Reuniones de la agenda compartida y registros históricos de publicaciones. */
+  reuniones: import('@/lib/inicio/reuniones').ReunionInicio[]
+  reunionesError?: string | null
   /* Grabaciones próximas — Pedro: editor (Pieer) y CM (Lorena) deben
      ver aviso 'Tienes grabación el día X'. Ailyn no porque no graba.
      Filtrado en el server por rol. */
@@ -636,6 +627,7 @@ export function InicioView({ data }: { data: InicioData }) {
             <TrabajoYReuniones
               tareas={data.tareasMias}
               reuniones={data.reuniones}
+              reunionesError={data.reunionesError}
               acento={acento}
               rolBase={data.rolBase}
             />
@@ -674,17 +666,19 @@ export function InicioView({ data }: { data: InicioData }) {
    --------------------------------------------------------------------
    Bloque superior de la columna principal: muestra
      1) Tu trabajo de hoy  (tareas reales de publicaciones según rol)
-     2) Reuniones pendientes (publicaciones con reunion_hora)
+     2) Reuniones agendadas (agenda compartida y publicaciones anteriores)
    Si ambas están vacías, muestra un empty-state amable.
    ==================================================================== */
 function TrabajoYReuniones({
   tareas,
   reuniones,
+  reunionesError,
   acento,
   rolBase,
 }: {
   tareas: InicioData['tareasMias']
   reuniones: InicioData['reuniones']
+  reunionesError?: string | null
   acento: string
   rolBase: string
 }) {
@@ -700,13 +694,13 @@ function TrabajoYReuniones({
       tareas[0]?.modulo === 'comentarios' ? 'Comentarios por responder' :
       'Tu trabajo de hoy'
 
-  if (tareas.length === 0 && reuniones.length === 0) {
+  if (tareas.length === 0 && reuniones.length === 0 && !reunionesError) {
     return (
       <section style={cardStyle}>
         <div style={{ padding: 32, textAlign: 'center' }}>
           <div style={{ fontSize: 28, marginBottom: 6 }}>🎉</div>
           <div style={{ color: '#374151', fontWeight: 500, fontSize: 14 }}>
-            No tienes pendientes asignados ni reuniones programadas.
+            No tienes pendientes asignados ni reuniones en los próximos 30 días.
           </div>
           <div style={{ color: '#9ca3af', fontSize: 12.5, marginTop: 4 }}>
             Cuando lleguen tareas nuevas las verás aquí. Mientras tanto puedes anotar tareas rápidas abajo ↓
@@ -773,11 +767,17 @@ function TrabajoYReuniones({
         </section>
       )}
 
-      {/* Reuniones pendientes */}
+      {reunionesError && (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          {reunionesError}{' '}
+          <a href="/grabaciones/calendario?tipo=reunion" className="underline">Ver calendario</a>
+        </p>
+      )}
+      {/* Reuniones agendadas */}
       {reuniones.length > 0 && (
         <section>
           <SectionTitle
-            label="Reuniones pendientes"
+            label="Reuniones agendadas"
             count={reuniones.length}
             countColor={acento}
             IconComp={CalendarClock}
@@ -786,7 +786,7 @@ function TrabajoYReuniones({
             {reuniones.map((r, i) => (
               <a
                 key={r.id}
-                href={`/publicaciones/${r.id}`}
+                href={r.href}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 12,
                   padding: '12px 16px',

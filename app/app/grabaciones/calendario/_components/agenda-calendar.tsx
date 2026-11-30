@@ -21,7 +21,7 @@ import { updateGrabacionFecha } from '../../_actions'
 import { GrillaHoras, sePuedeMover, type Movimiento } from './grilla-horas'
 import { EventoModal } from './evento-modal'
 import { CalendarDays, Megaphone, Palette, Star, Users, Video, type LucideIcon } from 'lucide-react'
-import { guardarFiltrosCalendario, type FiltrosCalendario } from './filtros'
+import { mostrarReuniones, guardarFiltrosCalendario, type FiltrosCalendario } from './filtros'
 import { crucesAgenda, horarioEvento } from '@/lib/calendario/intervalos'
 import { ActualizarAgenda } from './actualizar-agenda'
 
@@ -213,6 +213,14 @@ export function AgendaCalendar({ vista, desde, eventos, marcas, hoy, esDirector,
     return true
   }), [eventosVivos, tipos, marcaFiltro])
 
+  const reunionesOcultas = counts.reunion - filtrados.filter(e => e.tipo === 'reunion').length
+  function verTodasLasReuniones() {
+    const nuevos = mostrarReuniones({ tipos, marca: marcaFiltro })
+    setTipos(nuevos.tipos)
+    setMarcaFiltroState(nuevos.marca)
+    guardarFiltrosCalendario(nuevos)
+  }
+
   const porDia = useMemo(() => {
     const map = new Map<string, AgendaEvento[]>()
     for (const e of filtrados) {
@@ -284,11 +292,20 @@ export function AgendaCalendar({ vista, desde, eventos, marcas, hoy, esDirector,
           title="Filtrar por marca"
         >
           <option value="todas">Todas las marcas</option>
-          {marcas.map((m) => (
+          {marcasTodas.map((m) => (
             <option key={m.slug} value={m.slug}>{m.emoji ? `${m.emoji} ` : ''}{m.nombre}</option>
           ))}
         </select>
       </div>
+
+      {reunionesOcultas > 0 && (
+        <div role="status" className="flex items-center justify-between gap-3 flex-wrap rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm text-violet-950">
+          <span>{reunionesOcultas} {reunionesOcultas === 1 ? 'reunión oculta' : 'reuniones ocultas'} por los filtros de esta vista.</span>
+          <button type="button" onClick={verTodasLasReuniones} className="rounded-lg bg-white border border-violet-200 px-3 py-2 font-medium hover:bg-violet-100">
+            Ver todas las reuniones
+          </button>
+        </div>
+      )}
 
       {cruces.length > 0 && (
         <details className="rounded-xl border border-amber-200 bg-amber-50/60 text-amber-950 p-3">
@@ -410,7 +427,7 @@ export function AgendaCalendar({ vista, desde, eventos, marcas, hoy, esDirector,
       {/* ===== Leyenda de marcas ===== */}
       {marcas.length > 0 && (
         <div className="flex items-center gap-3 flex-wrap text-xs text-muted-foreground">
-          {marcas.map((m) => (
+          {marcasTodas.map((m) => (
             <span key={m.slug} className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-sm" style={{ background: m.color }} />
               {m.emoji} {m.nombre}

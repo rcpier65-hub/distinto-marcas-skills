@@ -25,6 +25,9 @@ import { loadCockpitData } from '@/lib/cockpit/load-cockpit-data'
 import { getMarcasNav } from '@/lib/marcas/get-marcas-nav'
 import { loadReporteDelDia } from '@/lib/inicio/load-reporte-del-dia'
 import { getTrabajoEquipo } from '@/lib/inicio/get-trabajo-equipo'
+import { getCalendarAccess } from '@/lib/calendario/access-server'
+import { cargarAgendaCalendario } from '@/lib/calendario/cargar-agenda'
+import { reunionesInicio, type ReunionPublicacion } from '@/lib/inicio/reuniones'
 import { formatHora12 } from '@/lib/utils/format-hora'
 import { cargarPendientesInicio, cargarTrabajoDeHoy } from '@/lib/hoy/trabajo-de-hoy'
 
@@ -90,6 +93,15 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const service = createServiceClient() as any
   const hoy = todayStr()
+  const calendarAccess = await getCalendarAccess()
+  const hastaAgenda = new Date(`${hoy}T12:00:00Z`)
+  hastaAgenda.setUTCDate(hastaAgenda.getUTCDate() + 30)
+  // En paralelo al resto de Inicio: no encadenar la espera de Google al final.
+  const agendaPromise = calendarAccess.view ? cargarAgendaCalendario({
+    desde: hoy, hasta: hastaAgenda.toISOString().slice(0, 10), marcasAcceso: p?.marcasAcceso ?? null,
+  }).then(agenda => ({ agenda, error: agenda.reunionesError || agenda.gcalError || null }))
+    .catch(() => ({ agenda: null, error: 'No se pudieron actualizar las reuniones. Abre el calendario para volver a intentarlo.' }))
+    : Promise.resolve({ agenda: null, error: null })
 
   /* Datos del miembro: si es admin sintetizamos un perfil mínimo
      usando el email/nombre del usuario de auth. */
@@ -182,39 +194,28 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
   })
 
 
-  /* Reuniones pendientes (publicaciones con reunion_hora seteada
-     y fecha_publicacion futura o de hoy). */
-  let reuniones: InicioData['reuniones'] = []
+  // Conservar reuniones históricas de publicaciones y sumar la agenda real.
+  let reunionesPublicaciones: ReunionPublicacion[] = []
+  let reunionesError: string | null = null
   if (esCEO || tieneAcceso(p!.permisos, 'publicaciones') || tieneAcceso(p!.permisos, 'editor') || tieneAcceso(p!.permisos, 'diseno')) {
-    const { data: reuRaw } = await service
-      .from('publicaciones')
-      .select(`id, nombre, fecha_publicacion, reunion_hora, marca:marcas(slug, nombre, color_primario_hex)`)
-      .not('reunion_hora', 'is', null)
-      .gte('fecha_publicacion', hoy)
-      .order('fecha_publicacion', { ascending: true })
-      .order('reunion_hora', { ascending: true })
-      .limit(6)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    reuniones = ((reuRaw ?? []) as any[]).map((r) => {
-      const m = Array.isArray(r.marca) ? r.marca[0] : r.marca
-      const fechaDate = new Date(r.fecha_publicacion + 'T00:00:00')
-      const esHoy = r.fecha_publicacion === hoy
-      const cuando = esHoy
-        ? 'Hoy'
-        : fechaDate.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' })
-      /* Hora en 12h con AM/PM (Pedro lo prefiere así). */
-      const hora = formatHora12((r.reunion_hora as string) ?? '')
-      return {
-        id: r.id as string,
-        titulo: (r.nombre ?? 'Reunión') as string,
-        marca: (m?.nombre ?? m?.slug ?? '—') as string,
-        marcaColor: (m?.color_primario_hex ?? '#737373') as string,
-        cuando,
-        hora,
-        esHoy,
-      }
-    })
+    let reuQuery = service.from('publicaciones')
+      .select('id, nombre, fecha_publicacion, reunion_hora, marca:marcas(slug, nombre, color_primario_hex)')
+      .not('reunion_hora', 'is', null).gte('fecha_publicacion', hoy)
+      .order('fecha_publicacion', { ascending: true }).order('reunion_hora', { ascending: true }).limit(6)
+    if (p?.marcasAcceso) reuQuery = reuQuery.in('marca_id', p.marcasAcceso)
+    const { data: reuRaw, error } = await reuQuery
+    if (error) reunionesError = 'No se pudieron actualizar todas las reuniones.'
+    reunionesPublicaciones = (reuRaw ?? []).map((r: ReunionPublicacion) => ({
+      ...r, marca: Array.isArray(r.marca) ? r.marca[0] : r.marca,
+    }))
   }
+  const agendaInicio = await agendaPromise
+  reunionesError ||= agendaInicio.error
+  const agendaEventos = agendaInicio.agenda?.eventos ?? []
+  // Si el acceso es restringido, un evento externo sin marca no se muestra.
+  const slugsPermitidos = p?.marcasAcceso ? new Set(agendaInicio.agenda?.marcasTodas
+    .filter(m => p.marcasAcceso!.includes(m.id)).map(m => m.slug)) : null
+  const reuniones = reunionesInicio(agendaEventos.filter(e => !slugsPermitidos || !!e.marcaSlug && slugsPermitidos.has(e.marcaSlug)), reunionesPublicaciones, hoy)
 
   /* Grabaciones próximas — aviso "tienes grabación el día X" para quien VA a
      grabar. Pedro: 'editor y Lorena deben verlo. Ailyn no porque no graba'. La
@@ -406,6 +407,7 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
     habitosError: Boolean(habitosReadError || completadosReadError),
     tareasMias,
     reuniones,
+    reunionesError,
     grabacionesProximas,
     pendientes,
     fraseDia: {

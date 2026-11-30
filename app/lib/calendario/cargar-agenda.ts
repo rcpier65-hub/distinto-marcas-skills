@@ -40,6 +40,7 @@ export type AgendaCargada = {
   eventos: AgendaEvento[]
   marcasMes: AgendaMarcaMes[]
   marcasTodas: AgendaMarcaOpcion[]
+  reunionesError?: string | null
   grabError: string | null
   gcalError: string | null
   gcal: { connected: boolean; email: string | null }
@@ -68,6 +69,7 @@ export async function cargarAgendaCalendario(opts: {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let reunionesRows: any[] = []
+  let reunionesError: string | null = null
   try {
     const COLS = ['id, marca_id, titulo, fecha_hora, modalidad, lugar_enlace, notas, estado, google_event_id, duracion_min',
                   'id, marca_id, titulo, fecha_hora, modalidad, lugar_enlace, notas, estado, google_event_id',
@@ -80,10 +82,11 @@ export async function cargarAgendaCalendario(opts: {
         .gte('fecha_hora', `${desde}T00:00:00-05:00`)
         .lte('fecha_hora', `${hasta}T23:59:59-05:00`)
         .order('fecha_hora', { ascending: true })
-      if (!r.error) { reunionesRows = r.data ?? []; break }
+      if (!r.error) { reunionesRows = r.data ?? []; reunionesError = null; break }
+      reunionesError = 'No se pudieron actualizar las reuniones de la app. Vuelve a intentarlo.'
       if (!/estado|google_event_id|duracion_min|schema cache|42703/i.test(r.error.message ?? '')) break
     }
-  } catch { /* sin reuniones */ }
+  } catch { reunionesError = 'No se pudieron actualizar las reuniones de la app. Vuelve a intentarlo.' }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let pubsRows: any[] = []
@@ -271,12 +274,13 @@ export async function cargarAgendaCalendario(opts: {
     eventos,
     marcasMes,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    marcasTodas: ((marcasRes.data ?? []) as any[]).map((m) => ({
+    marcasTodas: ((marcasRes.data ?? []) as any[]).filter(m => !marcasPermitidas || marcasPermitidas.has(m.id)).map((m) => ({
       id: m.id as string,
       slug: m.slug as string,
       nombre: m.nombre as string,
       emoji: (m.emoji_marca ?? null) as string | null,
     })),
+    reunionesError,
     grabError: grabRes.ok ? null : grabRes.error,
     gcal: gcalStatus,
     gcalError,

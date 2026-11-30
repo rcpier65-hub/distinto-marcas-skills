@@ -29,6 +29,20 @@ export function leerFiltrosCalendario(valor: string | undefined): FiltrosCalenda
   }
 }
 
+/** Un enlace a una reunión debe mostrarla aunque la cookie haya ocultado su tipo. */
+export function filtrosParaEnlace(guardados: FiltrosCalendario, enlace: { marca?: string; tipo?: string }, marcas: string[]): FiltrosCalendario {
+  const marcaEnlace = enlace.marca && marcas.includes(enlace.marca) ? enlace.marca : null
+  const marca = marcaEnlace ?? (enlace.tipo === 'reunion' || !marcas.includes(guardados.marca) ? 'todas' : guardados.marca)
+  return {
+    marca,
+    tipos: { ...guardados.tipos, ...(marcaEnlace ? { grabacion: true, reunion: true } : enlace.tipo === 'reunion' ? { reunion: true } : {}) },
+  }
+}
+
+export function mostrarReuniones(filtros: FiltrosCalendario): FiltrosCalendario {
+  return { marca: 'todas', tipos: { ...filtros.tipos, reunion: true } }
+}
+
 export function guardarFiltrosCalendario(f: FiltrosCalendario): void {
   try {
     const valor = encodeURIComponent(JSON.stringify(f))

@@ -24,12 +24,12 @@ import { cargarAgendaCalendario } from '@/lib/calendario/cargar-agenda'
 import { GoogleCalendarConnect } from '../_components/gcal-connect'
 import { AgendarReunionBox } from '@/app/inicio/_components/agendar-reunion-box'
 import { AgendaCalendar } from './_components/agenda-calendar'
-import { COOKIE_FILTROS_CAL, leerFiltrosCalendario } from './_components/filtros'
+import { COOKIE_FILTROS_CAL, leerFiltrosCalendario, filtrosParaEnlace } from './_components/filtros'
 import { RangoNav, type VistaAgenda } from './_components/rango-nav'
 
 export const dynamic = 'force-dynamic'
 
-type SP = { desde?: string; hasta?: string; vista?: string; marca?: string }
+type SP = { desde?: string; hasta?: string; vista?: string; marca?: string; tipo?: string }
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
@@ -160,9 +160,9 @@ export default async function GrabacionesCalendarioPage({ searchParams }: { sear
           invitación + recordatorio. */}
       {access.schedule && <AgendarReunionBox />}
 
-      {(agenda.grabError || agenda.gcalError) && (
+      {(agenda.grabError || agenda.reunionesError || agenda.gcalError) && (
         <div className="p-4 rounded-md bg-destructive/10 border border-destructive/30 text-sm text-destructive">
-          ⚠️ {agenda.grabError || agenda.gcalError}
+          ⚠️ {agenda.grabError || agenda.reunionesError || agenda.gcalError}
         </div>
       )}
 
@@ -170,16 +170,14 @@ export default async function GrabacionesCalendarioPage({ searchParams }: { sear
           o vista: si no, el filtro de marca y el día seleccionado anteriores
           quedan pegados y pueden dejar la grilla vacía en silencio. */}
       <AgendaCalendar
-        key={`${vista}-${desde}`}
+        key={`${vista}-${desde}-${hasta}-${sp.marca ?? ''}-${sp.tipo ?? ''}`}
         vista={vista}
         desde={desde}
         eventos={eventos}
         marcas={marcasMes}
         hoy={hoyLima}
         esDirector={access.manage}
-        filtrosIniciales={sp.marca && marcasMes.some(m => m.slug === sp.marca)
-          ? { ...filtrosGuardados, marca: sp.marca, tipos: { ...filtrosGuardados.tipos, grabacion: true, reunion: true } }
-          : filtrosGuardados}
+        filtrosIniciales={filtrosParaEnlace(filtrosGuardados, sp, agenda.marcasTodas.map(m => m.slug))}
         actualizadaEn={new Date().toISOString()}
         marcasTodas={agenda.marcasTodas}
       />
