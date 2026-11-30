@@ -14,6 +14,9 @@
 //
 // Hábitos del día (los del user) siempre visibles en una columna lateral.
 
+import { InicioPersonal } from './_components/inicio-personal'
+import { usaInicioAgenda } from '@/lib/inicio/preferencias'
+import { listarTareasFlotantes } from '@/app/tareas/_floating-actions'
 import { financeMember } from '@/lib/finanzas/server'
 import { requireUser } from '@/lib/auth/get-user'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -119,6 +122,18 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
 
   const primerNombre = memberData.nombre.split(/[\s\-]/)[0]
   const nombreCapitalizado = primerNombre.charAt(0).toUpperCase() + primerNombre.slice(1).toLowerCase()
+
+  // El Inicio de Pedro carga solo agenda y tareas propias; evita consultas de los bloques retirados.
+  if (usaInicioAgenda(memberData.nombre)) {
+    const [agenda, tareas, anotaciones] = await Promise.all([
+      reunionesPromise,
+      listarTareasFlotantes().then(data => ({ data, error: null as string | null })).catch(() => ({ data: [], error: 'No pudimos cargar tus tareas. Actualiza para volver a intentarlo.' })),
+      cargarPendientesInicio(service, memberData.id),
+    ])
+    return <InicioPersonal nombre={nombreCapitalizado} saludo={saludoSegunHora()} hoy={hoy} memberId={memberData.id}
+      reuniones={agenda.reuniones} agenda={agenda.agenda} errorAgenda={agenda.error} verAgenda={calendarAccess.view}
+      tareas={tareas.data} errorTareas={tareas.error} anotaciones={anotaciones} />
+  }
 
   /* modulosAccesibles ya no se usa para renderizar (las cards las decide
      el componente cliente por rol). Lo dejamos para no romper InicioData. */

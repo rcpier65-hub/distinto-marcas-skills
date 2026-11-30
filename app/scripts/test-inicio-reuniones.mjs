@@ -121,3 +121,32 @@ const presencialAgenda=await exported.cargarAgendaCalendario({desde:hoy,hasta:ho
 const physical=presencialAgenda.eventos.find(e=>e.id==='presencial')
 assert.equal(physical.meetLink,null);assert.equal(physical.ubicacion,'https://maps.app.goo.gl/example')
 console.log('PASS tarjetas: Meet seguro, ubicación, en curso, finalizadas/canceladas, zona Lima, Maps nunca tratado como Meet.')
+
+const { agendaInicio } = await import('../lib/inicio/agenda.ts')
+const { usaInicioAgenda } = await import('../lib/inicio/preferencias.ts')
+const agendaPersonal = agendaInicio([
+ {...jdh,id:'manana',fecha:'2026-12-01',hora:'09:00'},
+ {...jdh,id:'grabacion-hoy',tipo:'grabacion',hora:'10:00',duracionMin:120},
+ {...jdh,id:'curso',hora:'15:45',duracionMin:60},
+ {...jdh,id:'presencial',hora:'17:00',modalidad:'presencial',ubicacion:'Calle QA 123',meetLink:'https://meet.google.com/abc-defg-hij'},
+ {...jdh,id:'nueva',hora:'18:00',marcaNombre:'',clienteNuevo:{empresa:'',nombre:'Manuel'}},
+ {...jdh,id:'completada',hora:'08:00',estado:'realizada'},
+ {...jdh,id:'cancelada',estado:'cancelada'},
+ {...jdh,id:'publicacion',tipo:'publicacion'},
+ {...jdh,id:'diseno',tipo:'diseno'},
+ {...jdh,id:'ayer',fecha:'2026-11-29'},
+], [], hoy, new Date('2026-11-30T21:00:00Z'))
+assert.deepEqual(agendaPersonal.map(e=>e.id),['agenda:completada','agenda:grabacion-hoy','agenda:curso','agenda:presencial','agenda:nueva','agenda:manana'])
+assert.equal(agendaPersonal[0].estado,'realizado')
+assert.equal(agendaPersonal[1].estado,'pasado') // Hora pasada no se considera realizada.
+assert.equal(agendaPersonal[2].estado,'en_curso')
+assert.match(agendaPersonal[1].href,/tipo=grabacion/)
+assert.equal(agendaPersonal[3].meetLink,null)
+assert.match(agendaPersonal[3].ubicacionHref,/maps/)
+assert.equal(agendaPersonal[4].marca,'Manuel')
+assert.equal(agendaInicio([],[],hoy,new Date()).length,0)
+assert.equal(usaInicioAgenda(' PEDRO Reyes '),true)
+assert.equal(usaInicioAgenda('Pedro Ríos'),true)
+assert.equal(usaInicioAgenda('Lorena'),false)
+assert.equal(usaInicioAgenda(null),false)
+console.log('PASS agenda personal: hoy completo, orden, grabaciones, estado real, Meet/Maps, cliente nuevo y preferencia aislada.')

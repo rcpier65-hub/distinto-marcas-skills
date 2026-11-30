@@ -1,4 +1,5 @@
 import 'server-only'
+import { agendaInicio } from './agenda'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { PermisosEfectivos } from '@/lib/team/permisos-helper'
 import { tieneAcceso, type ModuloPermiso } from '@/lib/team/types'
@@ -13,7 +14,7 @@ export async function cargarReunionesInicio(p: PermisosEfectivos | null, ahora =
   hasta.setUTCDate(hasta.getUTCDate() + 30)
   const access = calendarAccess(p ? { activo: p.member.activo, rolBase: p.member.rol_base, permisos: p.permisos } : null)
   const agendaPromise = access.view ? cargarAgendaCalendario({ desde: hoy, hasta: hasta.toISOString().slice(0, 10), marcasAcceso: p?.marcasAcceso ?? null })
-    .then(agenda => ({ agenda, error: agenda.reunionesError || agenda.gcalError || null }))
+    .then(agenda => ({ agenda, error: agenda.reunionesError || agenda.grabError || agenda.gcalError || null }))
     .catch(() => ({ agenda: null, error: 'No se pudieron actualizar las reuniones.' }))
     : Promise.resolve({ agenda: null, error: null })
   let error: string | null = null
@@ -32,5 +33,5 @@ export async function cargarReunionesInicio(p: PermisosEfectivos | null, ahora =
   const result = await agendaPromise
   const slugs = p?.marcasAcceso ? new Set(result.agenda?.marcasTodas.filter(m => p.marcasAcceso!.includes(m.id)).map(m => m.slug)) : null
   const eventos = (result.agenda?.eventos ?? []).filter(e => !!e.clienteNuevo || !slugs || !!e.marcaSlug && slugs.has(e.marcaSlug))
-  return { reuniones: reunionesInicio(eventos, publicaciones, hoy, ahora), error: error || result.error }
+  return { reuniones: reunionesInicio(eventos, publicaciones, hoy, ahora), agenda: agendaInicio(eventos, publicaciones, hoy, ahora), hoy, error: error || result.error }
 }

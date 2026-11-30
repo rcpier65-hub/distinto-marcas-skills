@@ -22,6 +22,7 @@ import { CommandPalette } from './CommandPalette'
 import { RealtimeBridge } from '@/lib/realtime/realtime-bridge'
 import { IsotipoDistinto } from '@/components/brand/isotipo-distinto'
 import { NotificationBell } from './NotificationBell'
+import { usaInicioAgenda } from '@/lib/inicio/preferencias'
 import { PendientesFlotantes } from './PendientesFlotantes'
 import { OwnerWebChatsLauncher } from '@/components/web-assistant/admin'
 import { ChatFlotante } from './ChatFlotante'
@@ -194,7 +195,7 @@ export function AppShell({ children, marcas, permisos, emailActivo, notificacion
 
       {/* Chat interno del equipo (burbuja flotante abajo a la derecha). */}
       {!brandCanvas && !creativeReview && !financeWorkspace && <div className={brandWorkspace ? "st-brand-chat" : undefined}><ChatFlotante /></div>}
-      {!brandCanvas && !creativeReview && !financeWorkspace && permisos?.email && <PendientesFlotantes key={permisos.email} usuario={permisos.email} compact={brandWorkspace} />}
+      {!brandCanvas && !creativeReview && !financeWorkspace && !usaInicioAgenda(permisos?.nombre) && permisos?.email && <PendientesFlotantes key={permisos.email} usuario={permisos.email} compact={brandWorkspace} />}
       {webAssistantOwner && !brandCanvas && !creativeReview && <OwnerWebChatsLauncher finance={financeWorkspace} />}
       <SonidosBridge />
       {/* "¿Transcribimos?" cuando empieza una reunión (estilo Granola). */}

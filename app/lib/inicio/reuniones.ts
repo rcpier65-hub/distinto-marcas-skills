@@ -34,7 +34,7 @@ export function reunionesInicio(eventos: AgendaEvento[], publicaciones: ReunionP
   const agenda = eventos
     .filter(e => (e.tipo === 'reunion' || e.tipo === 'gcal' && enlaceMeet(e.meetLink)) && e.fecha >= hoy && !terminados.has((e.estado ?? '').toLowerCase()))
     .map(e => ({
-      id: `agenda:${e.id}`, titulo: e.titulo, marca: e.marcaNombre ?? e.clienteNuevo?.empresa ?? e.clienteNuevo?.nombre ?? 'Agenda del equipo',
+      id: `agenda:${e.id}`, titulo: e.titulo, marca: e.marcaNombre || e.clienteNuevo?.empresa || e.clienteNuevo?.nombre || 'Agenda del equipo',
       marcaColor: e.color, fecha: e.fecha, hora: e.hora, duracion: e.duracionMin ?? 45,
       href: `/grabaciones/calendario?${new URLSearchParams({ vista: 'dia', desde: e.fecha, hasta: e.fecha, tipo: 'reunion' })}`,
       meetLink: e.modalidad === 'presencial' ? null : enlaceMeet(e.meetLink),
