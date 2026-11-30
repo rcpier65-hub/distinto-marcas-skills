@@ -427,7 +427,7 @@ export function AgendaCalendar({ vista, desde, eventos, marcas, hoy, esDirector,
       {/* ===== Leyenda de marcas ===== */}
       {marcas.length > 0 && (
         <div className="flex items-center gap-3 flex-wrap text-xs text-muted-foreground">
-          {marcasTodas.map((m) => (
+          {marcas.map((m) => (
             <span key={m.slug} className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-sm" style={{ background: m.color }} />
               {m.emoji} {m.nombre}
