@@ -10,12 +10,13 @@ const navigation=put('navigation.js',`exports.usePathname=()=>location.pathname`
 const entry=put('entry.tsx',`import React from'react';import{createRoot}from'react-dom/client';import{ReceiptGate}from ${JSON.stringify(path.join(root,'components/finance/ReceiptGate.tsx'))};const requirement=${JSON.stringify(notice)};if(location.search.includes('early'))Object.assign(requirement,{blocked:false,today:'2026-12-15',due:'2026-12-17',deadline:'2026-12-16',overdueCount:0,name:'Lorena',schedule:'El 17 de cada mes'});createRoot(document.getElementById('root')).render(<ReceiptGate initial={requirement}><h1>Contenido interno de prueba</h1><a href="/editor">Editor</a></ReceiptGate>);`);
 (async()=>{
 await new Promise((r,j)=>w.webpack({mode:'development',entry,output:{path:dir,filename:'bundle.js'},resolve:{extensions:['.tsx','.ts','.js'],modules:[path.join(root,'node_modules')],alias:{'@':root,'next/navigation':navigation}},module:{rules:[{test:/\.tsx?$/,use:ts},{test:/\.css$/,use:css}]},devtool:false},(e,s)=>e?j(e):s.hasErrors()?j(Error(s.toString({all:false,errors:true}))):r()));
-const styles=['app/finanzas/receipts.module.css','components/finance/receipt-gate.module.css'].map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n');
+const styles=['app/finanzas/receipts.module.css','components/finance/receipt-gate.module.css','components/finance/payment-details.module.css'].map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n');
 const server=http.createServer((req,res)=>{res.setHeader('Content-Type',req.url==='/bundle.js'?'text/javascript; charset=utf-8':'text/html; charset=utf-8');res.end(req.url==='/bundle.js'?fs.readFileSync(path.join(dir,'bundle.js')):`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font:14px Arial}p{line-height:1.6}h2{font-size:20px}h3{font-size:16px}${styles}</style></head><body><div id="root"></div><script src="/bundle.js"></script></body></html>`)});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
 try{
  const page=await browser.newPage({viewport:{width:390,height:844}}),base=`http://127.0.0.1:${server.address().port}`,errors=[];page.on('pageerror',e=>errors.push(e.message));let current=notice,failed=true,uploads=0;
  await page.route('**/api/finanzas/**',async route=>{
+  if(route.request().url().includes('/datos-pago'))return route.fulfill({json:{memberId:'qa-staff',name:'Integrante QA',destinations:[],preferred:null,version:0,updatedAt:null}});
   if(route.request().method()==='POST'){
    uploads++;assert(route.request().postData().includes('2026-12-06'));
    if(failed)return route.fulfill({status:400,json:{error:'Adjunta un RH válido'}});
@@ -26,6 +27,7 @@ try{
  });
  await page.goto(base+'/editor');await page.getByRole('heading',{name:'Sube tu RH para continuar'}).waitFor();
  assert.equal(await page.getByText('Contenido interno de prueba').count(),0);
+ await page.getByRole('button',{name:'Agregar datos de pago'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Entendido, continuar'}).count(),0);
  await page.keyboard.press('Escape');await page.getByRole('heading',{name:'Sube tu RH para continuar'}).waitFor();
  await page.evaluate(()=>sessionStorage.setItem('rh-notice-v1:qa-staff:2026-12-06:2026-12-04','seen'));await page.reload();await page.getByRole('heading',{name:'Sube tu RH para continuar'}).waitFor();

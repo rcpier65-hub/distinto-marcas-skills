@@ -1,3 +1,4 @@
+import { PaymentDetailsPanel } from '@/components/finance/PaymentDetails';
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { financeMember, documents, memberPayments, generate } from "@/lib/finanzas/server";
@@ -19,6 +20,7 @@ export default async function Page() {
     <h1>Mis recibos y pagos</h1>
     <p>Sube tu recibo por honorarios y revisa cuándo se registra tu pago. Solo tú, Pedro y Nayeli pueden ver esta información.</p>
     {a.manager && <Link href="/finanzas?seccion=rh">Administrar RH del equipo →</Link>}
+    <PaymentDetailsPanel/>
     <MemberReceipts initial={{documents:docs,payments,requirement}} month={month}/>
   </main>;
 }

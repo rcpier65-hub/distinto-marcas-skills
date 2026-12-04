@@ -1,4 +1,5 @@
 "use client";
+import { PaymentDetailsButton } from '@/components/finance/PaymentDetails';
 import { useRef, useState, type FormEvent } from "react";
 import { amount, today, type Receipt, type ReceiptPayment, type Charge } from "@/lib/finanzas/model";
 import styles from "./receipts.module.css";
@@ -69,6 +70,7 @@ export function DocumentsPanel({initial,charges=[],manager,month,onReview,onAssi
       {d.charge_title && <small>{d.charge_title}</small>}
       <PaymentStatus payment={d.payment} currency={d.currency}/>
       <div className={styles.actions}><a href={'/api/finanzas/documentos/'+d.id}>Ver / descargar RH ↗</a>
+        {manager && d.kind==='rh' && <PaymentDetailsButton memberId={d.member_id} name={d.member_name}/> }
         {manager && <button disabled={busy} onClick={()=>setReview(review===d.id?null:d.id)}>Revisar</button>}
         {manager && d.kind==='rh' && !d.charge_id && d.status!=='rejected' && <button disabled={busy} onClick={()=>{setAssign(assign===d.id?null:d.id);setCreate(false);}}>Vincular pago</button>}
         {manager && d.charge_id && d.status!=='rejected' && ['pending','partial'].includes(d.payment.state) && <button disabled={busy} className={styles.primary} onClick={()=>void perform(async()=>{await onPay?.(d.charge_id!);})}>Registrar pago</button>}

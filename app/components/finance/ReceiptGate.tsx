@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { CalendarDays, FileCheck2, ShieldCheck } from 'lucide-react';
+import { PaymentDetailsPanel } from './PaymentDetails';
 import { DocumentsPanel } from '@/app/finanzas/documents-panel';
 import { rhDateLabel, type RHRequirement } from '@/lib/finanzas/rh-requirement-model';
 import styles from './receipt-gate.module.css';
@@ -73,6 +74,7 @@ export function ReceiptGate({ initial, children }: { initial: RHRequirement | nu
       {r.blocked && <p className={styles.required} role="status">Sube el RH de este pago para continuar. El acceso se habilita al recibirlo, sin esperar la revisión.</p>}
       {r.overdueCount > 1 && <p>Tienes {r.overdueCount} RH pendientes de envío. Empezaremos por el más antiguo.</p>}
       {r.correction && <p className={styles.required}>Tu RH requiere corrección: {r.correction}</p>}
+      <PaymentDetailsPanel/>
       <DocumentsPanel key={r.due} initial={[]} manager={false} month={r.due.slice(0, 7)} requirement={r} uploadOnly onChange={() => refresh(true)}/>
       {error && <p role="alert">{error}</p>}
       <footer className={styles.footer}>
