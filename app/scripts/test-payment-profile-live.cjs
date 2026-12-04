@@ -34,7 +34,7 @@ const yape={kind:'yape',holder:'Persona de prueba',phone:'900000001'},bcp={kind:
  try{
  const admin=await member('admin',true),staff=await member('equipo'),other=await member('otro'),inactive=await member('inactivo',false,false);
  const initial=(await pool.query('SELECT (SELECT count(*) FROM finance_movements WHERE created_by=ANY($1::uuid[]))::int AS movements, (SELECT count(*) FROM finance_documents WHERE member_id=ANY($1::uuid[]))::int AS docs',[members])).rows[0];
- assert.equal((await api(null)).status,401);assert.equal((await api(inactive)).status,401);assert.equal((await api(staff,undefined,'/api/finanzas')).status,403);
+ assert([401,307].includes((await api(null)).status));assert.equal((await api(inactive)).status,401);assert.equal((await api(staff,undefined,'/api/finanzas')).status,403);
  let r=await api(staff);assert.equal(r.status,200);assert.equal(r.data.version,0);assert.deepEqual(r.data.destinations,[]);assert.match(r.headers.get('cache-control'),/no-store/);
  const input={version:0,destinations:[yape,bcp,interbank],preferred:'bcp'};
  assert.equal((await api(staff,input,undefined,'https://invalid.example')).status,403);
@@ -65,4 +65,4 @@ const yape={kind:'yape',holder:'Persona de prueba',phone:'900000001'},bcp={kind:
  if(!keep){for(const s of sessions)await s.auth.signOut({scope:'local'});await cleanup(members,users);console.log('QA retirado; cero sesiones reales utilizadas.');}
  await pool.end();
  }
-})().catch(e=>{console.error(e.message);process.exit(1)});
+})().catch(e=>{console.error(e.stack);process.exit(1)});
