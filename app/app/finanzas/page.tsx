@@ -21,8 +21,9 @@ export const metadata: Metadata = {
   },
 };
 export const dynamic = "force-dynamic";
-export default async function Page() {
+export default async function Page({searchParams}: {searchParams: Promise<{seccion?:string}>}) {
   const a = await financeMember();
   if (!a?.manager) redirect("/inicio");
-  return <FinanceView initial={await loadFinance(a, today().slice(0, 7))} />;
+  const params = await searchParams;
+  return <FinanceView initial={await loadFinance(a, today().slice(0, 7))} initialTab={params.seccion==='rh'?'Documentos':'Registrar'} />;
 }

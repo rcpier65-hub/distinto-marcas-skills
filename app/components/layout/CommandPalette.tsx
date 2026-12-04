@@ -45,6 +45,7 @@ export function CommandPalette({ open, onClose, marcas = MARCAS_NAV, permisos, e
 
   const actions: Action[] = useMemo(() => [
     { id: 'nav-inicio', title: 'Ir a Inicio', subtitle: 'Tu dashboard ejecutivo', category: 'navegacion', icon: <IconHome />, shortcut: ['G', 'I'], keywords: 'home dashboard cockpit ejecutivo bienvenida', href: '/inicio', requiereModulo: undefined },
+    { id: 'nav-rh', title: 'Subir RH y mis pagos', subtitle: 'Recibos por honorarios, revisión y estado del pago', category: 'navegacion', icon: <Wallet size={16} />, keywords: 'rh recibo honorarios subir archivo sueldo pagado pendiente', href: '/mis-recibos' },
     { id: 'nav-finanzas', title: 'Finanzas', subtitle: 'Registrar gastos y cobros por texto o audio', category: 'navegacion', icon: <Wallet size={16} />, keywords: 'dinero cuentas pagos ingresos egresos caja banco bcp yape', href: '/finanzas', requiereModulo: 'finanzas' },
     { id: 'nav-planes', title: 'Planes Distinto', subtitle: 'Catálogo comercial interno', category: 'navegacion', icon: <IconGrid />, shortcut: ['G', 'L'], keywords: 'planes precios cotizacion social web retainer', href: '/planes', requiereModulo: undefined, requierePedro: true },
     { id: 'nav-inbox', title: 'Inbox global de comentarios', category: 'navegacion', icon: <IconInbox />, shortcut: ['G', 'I'], keywords: 'comentarios respuestas', href: '/comentarios', requiereModulo: 'comentarios' },

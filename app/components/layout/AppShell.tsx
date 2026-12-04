@@ -62,6 +62,7 @@ function getPageTitle(pathname: string | null): string {
   const titles: Record<string, string> = {
     cockpit: 'Cockpit',
     inicio: 'Inicio',
+    'mis-recibos': 'Mis RH y pagos',
     planes: 'Planes',
     publicaciones: 'Publicaciones',
     editor: 'Editor',

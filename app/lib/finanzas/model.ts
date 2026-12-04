@@ -172,7 +172,27 @@ export type Receipt = {
   status: string;
   review_note: string;
   created_at: string;
+  payment: ReceiptPayment;
 };
+export type ReceiptPayment = {
+  state: "unlinked" | "pending" | "partial" | "paid" | "void";
+  total: number;
+  paid: number;
+  remaining: number;
+  prior: number;
+  history: { id: string; date: string; amount: number; credit: number }[];
+};
+export type MemberPayment = {
+  id: string; title: string; due: string; currency: string;
+  payment: ReceiptPayment;
+};
+export function receiptPayment(total: number | null, state: string | null, prior = 0, history: ReceiptPayment["history"] = []): ReceiptPayment {
+  const paid = prior + history.reduce((n, m) => n + m.amount + m.credit, 0);
+  return {
+    state: total == null ? "unlinked" : state === "void" ? "void" : paid >= total ? "paid" : paid > 0 ? "partial" : "pending",
+    total: total ?? 0, paid, prior, remaining: Math.max(0, (total ?? 0) - paid), history,
+  };
+}
 export const monthlyCostDrafts = z.array(z.object({
   id: z.string().uuid(), title: text, scope, currency, amount: money,
   starts_month: monthSchema, note: z.string().max(2000),
@@ -325,6 +345,12 @@ export const actions = z
       id: z.string().uuid(),
       status: z.enum(["reviewed", "rejected"]),
       note: text,
+    }),
+    z.object({
+      action: z.literal("assignReceipt"),
+      id: z.string().uuid(),
+      charge_id: z.string().uuid().nullable(),
+      due: date.optional(),
     }),
   ])
   .and(z.object({ requestId: z.string().uuid() }));

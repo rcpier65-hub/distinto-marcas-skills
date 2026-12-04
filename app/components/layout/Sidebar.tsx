@@ -188,7 +188,7 @@ export function Sidebar({ onOpenPalette, marcas = MARCAS_NAV, permisos, emailAct
           {esPedro && (
             <NavItem href="/presentaciones" icon={<PresentacionIcon />} label="Presentaciones" active={isActive('/presentaciones')} />
           )}
-          {permisos && <NavItem href="/mis-recibos" icon={<ReceiptText size={14}/>} label="Mis recibos" active={isActive('/mis-recibos')} />}
+          {permisos && <NavItem href="/mis-recibos" icon={<ReceiptText size={14}/>} label="Subir RH y mis pagos" active={isActive('/mis-recibos')} />}
           <NavItem href="/tareas" icon={<TareasIcon />} label="Tareas" active={isActive('/tareas')} shortcut="T" />
           <NavItem href="/recordatorios" icon={<NoteIcon />} label="Recordatorios" active={isActive('/recordatorios')} />
           {puede('publicaciones') && (

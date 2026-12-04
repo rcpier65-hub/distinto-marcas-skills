@@ -11,6 +11,9 @@ import {
   today,
   monthSchema,
   monthlyCostDrafts,
+  receiptPayment,
+  type Receipt,
+  type MemberPayment,
   type Rule,
   type FinanceData,
 } from "./model";
@@ -139,13 +142,22 @@ export async function generate(month: string) {
     await generateDebts(c, limit);
   });
 }
-export async function documents(member: { id: string; manager: boolean }) {
-  return (
+// This projection deliberately omits bank accounts, balances and private notes.
+const paymentHistorySql = `COALESCE((SELECT jsonb_agg(jsonb_build_object('id',m.id,'date',m.date::text,'amount',m.amount,'credit',m.credit) ORDER BY m.date,m.created_at) FROM finance_movements m WHERE m.charge_id=c.id AND m.void_reason IS NULL),'[]'::jsonb)`;
+export async function documents(member: { id: string; manager: boolean }): Promise<Receipt[]> {
+  const rows = (
     await db().query(
-      `SELECT d.id,d.kind,d.charge_id,c.title AS charge_title,d.member_id,t.nombre AS member_name,d.filename,d.number,to_char(d.period,'YYYY-MM') AS period,d.gross,d.withholding,d.currency,d.status,d.review_note,d.created_at FROM finance_documents d JOIN team_members t ON t.id=d.member_id LEFT JOIN finance_charges c ON c.id=d.charge_id WHERE ($1::boolean OR d.member_id=$2) ORDER BY d.created_at DESC LIMIT 500`,
+      `SELECT d.id,d.kind,d.charge_id,c.title AS charge_title,d.member_id,t.nombre AS member_name,d.filename,d.number,to_char(d.period,'YYYY-MM') AS period,d.gross,d.withholding,d.currency,d.status,d.review_note,d.created_at,c.base+c.tax AS payment_total,c.state AS payment_state,c.prior_credit,${paymentHistorySql} AS payment_history FROM finance_documents d JOIN team_members t ON t.id=d.member_id LEFT JOIN finance_charges c ON c.id=d.charge_id AND c.currency=d.currency AND (d.kind<>'rh' OR (c.member_id=d.member_id AND c.kind='expense' AND c.base+c.tax=d.gross)) WHERE ($1::boolean OR d.member_id=$2) ORDER BY d.created_at DESC LIMIT 500`,
       [member.manager, member.id],
     )
   ).rows;
+  return rows.map(({payment_total, payment_state, prior_credit, payment_history, ...r}) => ({...r, payment: receiptPayment(payment_total, payment_state, prior_credit ?? 0, payment_history)}) as Receipt);
+}
+export async function memberPayments(memberId: string): Promise<MemberPayment[]> {
+  const { rows } = await db().query(
+    `SELECT c.id,c.title,c.due::text,c.currency,c.base+c.tax AS total,c.state,c.prior_credit,${paymentHistorySql} AS history FROM finance_charges c WHERE c.member_id=$1 AND c.kind='expense' ORDER BY c.due DESC,c.created_at DESC LIMIT 100`, [memberId],
+  );
+  return rows.map(({total,state,prior_credit,history,...r}) => ({...r,payment:receiptPayment(total,state,prior_credit,history)}) as MemberPayment);
 }
 export async function loadFinance(
   a: { id: string; manager: boolean },
@@ -684,6 +696,30 @@ export async function mutate(
         "UPDATE finance_movements SET void_reason=$2 WHERE id=$1 AND void_reason IS NULL",
         [b.id, b.reason],
       );
+      id = b.id;
+    } else if (b.action === "assignReceipt") {
+      const doc = (await c.query("SELECT * FROM finance_documents WHERE id=$1 FOR UPDATE", [b.id])).rows[0];
+      if (!doc || doc.kind !== "rh") throw new FinanceError("RH no encontrado", 404);
+      if (doc.status === "rejected") throw new FinanceError("Primero revisa el RH corregido");
+      if (doc.charge_id) throw new FinanceError("Este RH ya está vinculado a un pago; actualiza el historial antes de continuar");
+      let chargeId = b.charge_id;
+      if (chargeId) {
+        const charge = (await c.query("SELECT * FROM finance_charges WHERE id=$1 FOR UPDATE", [chargeId])).rows[0];
+        if (!charge || charge.state === "void" || charge.kind !== "expense" || charge.member_id !== doc.member_id || charge.currency !== doc.currency || charge.base + charge.tax !== doc.gross)
+          throw new FinanceError("Elige un pago del mismo integrante, moneda e importe bruto");
+      } else {
+        if (!b.due) throw new FinanceError("Indica la fecha prevista del pago");
+        // Serialize duplicate preparation for this member, including concurrent RH uploads.
+        await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", ['rh-charge:' + doc.member_id]);
+        const similar = await c.query("SELECT id FROM finance_charges WHERE member_id=$1 AND kind='expense' AND currency=$2 AND base+tax=$3 AND state<>'void' AND to_char(due,'YYYY-MM')=to_char($4::date,'YYYY-MM') LIMIT 1", [doc.member_id,doc.currency,doc.gross,b.due]);
+        if (similar.rowCount) throw new FinanceError("Ya hay un pago de ese importe en el mes. Vincula el pendiente existente para evitar duplicarlo.");
+        const recurring = await c.query("SELECT id FROM finance_rules WHERE member_id=$1 AND kind='expense' AND currency=$2 AND base+tax=$3 AND active=true AND starts<=$4::date AND (ends IS NULL OR ends>=$4::date) LIMIT 1", [doc.member_id,doc.currency,doc.gross,b.due]);
+        if (recurring.rowCount) throw new FinanceError("Ya hay un pago recurrente de ese importe. Vincula el pendiente generado en Gastos y equipo; no crees otro.");
+        chargeId = (await c.query("INSERT INTO finance_charges(title,kind,scope,owner,currency,base,due,state,member_id) VALUES($1,'expense','agency','agency',$2,$3,$4,'confirmed',$5) RETURNING id", ['RH ' + doc.number,doc.currency,doc.gross,b.due,doc.member_id])).rows[0].id;
+      }
+      const linked = await c.query("SELECT id FROM finance_documents WHERE charge_id=$1 AND kind='rh' AND status<>'rejected' AND id<>$2", [chargeId,b.id]);
+      if (linked.rowCount) throw new FinanceError("Ese pago ya tiene un RH; revisa el documento existente");
+      await c.query("UPDATE finance_documents SET charge_id=$2 WHERE id=$1", [b.id,chargeId]);
       id = b.id;
     } else if (b.action === "reviewReceipt") {
       if (

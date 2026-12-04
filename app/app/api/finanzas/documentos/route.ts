@@ -1,13 +1,19 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { actor, documents, failure, FinanceError } from "@/lib/finanzas/server";
-import { strategyDB as db } from "@/lib/estrategia/db";
+import { actor, documents, memberPayments, failure, FinanceError } from "@/lib/finanzas/server";
+import { transaction } from "@/lib/estrategia/db";
 import { money, currency, monthSchema } from "@/lib/finanzas/model";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   try {
-    return Response.json(await documents(await actor(req, true)), {
+    const a = await actor(req, true);
+    const params = new URL(req.url).searchParams;
+    const member = params.get('mine') === '1' || params.get('summary') === '1' ? {...a,manager:false} : a;
+    const docs = await documents(member);
+    return Response.json(params.get('summary') === '1'
+      ? {documents: docs, payments: await memberPayments(a.id)}
+      : docs, {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (e) {
@@ -61,16 +67,16 @@ export async function POST(req: Request) {
     const chargeId = f.get("charge_id")
       ? z.string().uuid().parse(f.get("charge_id"))
       : null;
-    if (chargeId) {
-      const linked = await db().query(
-        "SELECT id FROM finance_charges WHERE id=$1 AND ($2::boolean OR member_id=$3)",
-        [chargeId, a.manager, a.id],
-      );
-      if (!linked.rowCount)
-        throw new FinanceError("No puedes adjuntar a ese registro", 403);
-    }
     const hash = createHash("sha256").update(bytes).digest("hex");
-    const r = await db().query(
+    const r = await transaction(async (db) => {
+      if (chargeId) {
+        const linked = (await db.query("SELECT * FROM finance_charges WHERE id=$1 FOR UPDATE", [chargeId])).rows[0];
+        if (!linked || linked.state === 'void' || linked.currency !== cur || (kind === 'rh' && (linked.member_id !== a.id || linked.kind !== 'expense' || linked.base + linked.tax !== gross)))
+          throw new FinanceError("El pago debe ser tuyo, de la misma moneda e importe bruto", 403);
+        if (kind === 'rh' && (await db.query("SELECT id FROM finance_documents WHERE charge_id=$1 AND kind='rh' AND status<>'rejected'", [chargeId])).rowCount)
+          throw new FinanceError("Este pago ya tiene un RH. Revisa tu historial antes de repetirlo", 409);
+      }
+      return db.query(
       `INSERT INTO finance_documents(member_id,kind,number,period,gross,withholding,currency,filename,mime,bytes,hash,charge_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
       [
         a.id,
@@ -86,7 +92,8 @@ export async function POST(req: Request) {
         hash,
         chargeId,
       ],
-    );
+      );
+    });
     return Response.json(
       { ok: true, id: r.rows[0].id },
       { headers: { "Cache-Control": "private, no-store" } },

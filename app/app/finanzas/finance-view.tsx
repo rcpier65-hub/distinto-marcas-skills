@@ -48,9 +48,9 @@ type FormState = {
   recurringKind?: "income" | "expense";
   costDraft?: MonthlyCostDraft;
 };
-export function FinanceView({ initial }: { initial: FinanceData }) {
+export function FinanceView({ initial, initialTab = "Registrar" }: { initial: FinanceData; initialTab?: string }) {
   const [data, setData] = useState(initial),
-    [tab, setTab] = useState("Registrar"),
+    [tab, setTab] = useState(initialTab),
     [scope, setScope] = useState("agency"),
     [currency, setCurrency] = useState("PEN"),
     [month, setMonth] = useState(initial.month),
@@ -622,9 +622,20 @@ export function FinanceView({ initial }: { initial: FinanceData }) {
           charges={data.charges.filter((c) => c.state !== "void")}
           manager
           month={month}
-          onReview={async (id, status, note) =>
-            quick({ action: "reviewReceipt", id, status, note })
-          }
+          onReview={async (id, status, note) => {
+            await send({ action: "reviewReceipt", id, status, note, requestId: crypto.randomUUID() });
+          }}
+          onAssign={async (id, charge_id, due) => {
+            await send({action:"assignReceipt",id,charge_id,due,requestId:crypto.randomUUID()});
+            if(due && due.slice(0,7)>month) await reload(due.slice(0,7));
+          }}
+          onPay={async (id) => {
+            const fresh = await reload();
+            const charge = fresh?.charges.find(c=>c.id===id);
+            if(!charge) throw Error("Actualiza el mes para ver el pago vinculado");
+            if(charge.state==='void' || remaining(charge)<=0) throw Error("El pago ya está saldado o anulado. Se actualizó el historial.");
+            setForm({kind:"payment",charge});
+          }}
         />
       )}
       <footer className={styles.footer}>
