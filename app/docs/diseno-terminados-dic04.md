@@ -22,3 +22,5 @@ TypeScript, compilación webpack y lint del servidor pasan. DisenoView conserva 
 ## Publicación
 
 Base verificada `07021d7`, imagen Linux `sha256:f0ef2a4716bed57db24547d304850d3a1a5173e7461da014103f40a5a2aada3b`. Runtime candidato `b857291` sobre `a1504bf2` (continuidad RH). Fuentes y compilación: `/docker/distinto-agencia/diseno-b857291`. Se aplica overlay local `.next`, sin cambiar dependencias, secretos, compose ni otras aplicaciones. Imagen `distinto-agencia:diseno-b857291`, retorno `distinto-agencia:before-diseno-b857291`. Consultar `/api/version` para confirmar el despliegue vigente.
+
+Publicación confirmada: `/api/version` = `b857291`. El dominio público devolvió los tres IDs originales en `listo` por API y en el HTML de Diseño. Smoke de login, protección anónima, recursos RH e Inicio aprobado. SHA-256 de compose y app.env idénticos antes/después. La prueba de navegador aprobó guardado del enlace, recarga, regreso con filtro y móvil sin errores de página; se espera la hidratación para interactuar con los formularios.
