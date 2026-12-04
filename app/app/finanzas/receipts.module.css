@@ -26,4 +26,4 @@
 .inlineForm{display:grid;gap:12px;padding:14px;border:1px solid #e5d8f9;border-radius:12px;margin-top:14px}
 .error{color:#a32b38!important;background:#fff0f1;padding:12px;border-radius:10px}.success{color:#167454!important;background:#e9f8ef;padding:12px;border-radius:10px}
 .empty{padding:26px 0;text-align:center}.section summary{cursor:pointer;font-size:12px;margin-top:10px}
-@media(max-width:640px){.section{padding:16px;border-radius:18px}.dialog{padding:18px}.card{padding:14px}.heading{align-items:flex-start}.heading>.primary{width:100%}.cardHead strong{font-size:17px}.fields{gap:10px}.form input,.form select{font-size:16px}.actions button{flex:1}.toolbar{align-items:center}}
+@media(max-width:640px){.section{padding:16px;border-radius:18px}.dialog{padding:18px}.card{padding:14px}.heading{align-items:flex-start}.heading>.primary{width:100%}.cardHead strong{font-size:17px}.fields{gap:10px}.fields label:nth-child(-n+2){grid-column:1/-1}.form input,.form select{font-size:16px}.actions button{flex:1}.toolbar{align-items:center}}
