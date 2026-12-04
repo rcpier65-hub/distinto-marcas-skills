@@ -14,6 +14,8 @@ import { getUser } from '@/lib/auth/get-user'
 import { getNotificaciones, type Notificacion } from '@/lib/notificaciones/get-notificaciones'
 import Loading from './loading'
 import { isWebAssistantOwner } from '@/lib/web-assistant/access'
+import { receiptRequirement } from '@/lib/finanzas/rh-requirement'
+import { ReceiptGate } from '@/components/finance/ReceiptGate'
 import './globals.css'
 
 /* Inter Tight — la fuente signature de Linear. Sustituye Geist Sans.
@@ -110,7 +112,8 @@ async function SessionShell({ children }: { children: React.ReactNode }) {
       }
     : null
 
-  return <AppShell webAssistantOwner={isWebAssistantOwner(permisos?.member)} marcas={marcas} permisos={permisosSimple} emailActivo={emailActivo} notificaciones={notificaciones}>{children}</AppShell>
+  const requirement = permisos?.member ? await receiptRequirement(permisos.member.id) : null
+  return <ReceiptGate initial={requirement}><AppShell webAssistantOwner={isWebAssistantOwner(permisos?.member)} marcas={marcas} permisos={permisosSimple} emailActivo={emailActivo} notificaciones={notificaciones}>{children}</AppShell></ReceiptGate>
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

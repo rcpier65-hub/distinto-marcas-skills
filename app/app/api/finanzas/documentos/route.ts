@@ -3,6 +3,7 @@ import { z } from "zod";
 import { actor, documents, memberPayments, failure, FinanceError } from "@/lib/finanzas/server";
 import { transaction } from "@/lib/estrategia/db";
 import { money, currency, monthSchema } from "@/lib/finanzas/model";
+import { receiptRequirement } from '@/lib/finanzas/rh-requirement';
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
@@ -12,7 +13,7 @@ export async function GET(req: Request) {
     const member = params.get('mine') === '1' || params.get('summary') === '1' ? {...a,manager:false} : a;
     const docs = await documents(member);
     return Response.json(params.get('summary') === '1'
-      ? {documents: docs, payments: await memberPayments(a.id)}
+      ? {documents: docs, payments: await memberPayments(a.id), requirement: await receiptRequirement(a.id)}
       : docs, {
       headers: { "Cache-Control": "private, no-store" },
     });
@@ -64,11 +65,30 @@ export async function POST(req: Request) {
               : null;
     if (!mime)
       throw new FinanceError("Formato no admitido. Usa PDF, JPG, PNG o WebP.");
-    const chargeId = f.get("charge_id")
+    let chargeId = f.get("charge_id")
       ? z.string().uuid().parse(f.get("charge_id"))
       : null;
     const hash = createHash("sha256").update(bytes).digest("hex");
     const r = await transaction(async (db) => {
+      let payrollDue: string | null = null;
+      if (kind === 'rh') {
+        await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", ['rh-upload:' + a.id]);
+        const requirement = await receiptRequirement(a.id, db);
+        const requestedDue = f.get('payroll_due');
+        if (requestedDue) {
+          if (!requirement || requestedDue !== requirement.due)
+            throw new FinanceError('Actualiza el aviso: este RH ya fue recibido o corresponde a otra fecha.', 409);
+          if (period !== requirement.due.slice(0, 7) || gross !== requirement.gross || cur !== requirement.currency)
+            throw new FinanceError('El periodo, importe bruto y moneda deben coincidir con el pago indicado. Si el monto cambió, pide a administración que actualice el pago.');
+          if (chargeId && chargeId !== requirement.chargeId)
+            throw new FinanceError('Selecciona el pago indicado en el aviso.', 400);
+          payrollDue = requirement.due;
+          chargeId = requirement.chargeId;
+        } else if (requirement && period === requirement.due.slice(0, 7) && gross === requirement.gross && cur === requirement.currency && (!chargeId || chargeId === requirement.chargeId)) {
+          payrollDue = requirement.due;
+          chargeId = requirement.chargeId;
+        }
+      }
       if (chargeId) {
         const linked = (await db.query("SELECT * FROM finance_charges WHERE id=$1 FOR UPDATE", [chargeId])).rows[0];
         if (!linked || linked.state === 'void' || linked.currency !== cur || (kind === 'rh' && (linked.member_id !== a.id || linked.kind !== 'expense' || linked.base + linked.tax !== gross)))
@@ -77,7 +97,7 @@ export async function POST(req: Request) {
           throw new FinanceError("Este pago ya tiene un RH. Revisa tu historial antes de repetirlo", 409);
       }
       return db.query(
-      `INSERT INTO finance_documents(member_id,kind,number,period,gross,withholding,currency,filename,mime,bytes,hash,charge_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+      `INSERT INTO finance_documents(member_id,kind,number,period,gross,withholding,currency,filename,mime,bytes,hash,charge_id,payroll_due) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
       [
         a.id,
         kind,
@@ -91,6 +111,7 @@ export async function POST(req: Request) {
         bytes,
         hash,
         chargeId,
+        payrollDue,
       ],
       );
     });

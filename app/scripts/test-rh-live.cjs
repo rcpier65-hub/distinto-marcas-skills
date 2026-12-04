@@ -59,6 +59,23 @@ function upload(n,chargeId='',gross=180000){const f=new FormData();for(const[k,v
  await Promise.all([change(admin,prepare),change(admin,prepare)]);const row=(await api(other)).data.find(d=>d.id===another);assert(row.charge_id);assert.equal(row.payment.state,'pending');assert.equal(row.payment.history.length,0);
  const original=(await pool.query('SELECT count(*)::int AS n FROM finance_movements WHERE charge_id=$1',[row.charge_id])).rows[0];assert.equal(original.n,0);
  const file=await fetch(base+'/api/finanzas/documentos/'+doc,{headers:{cookie:staff.cookie()}});assert.equal(file.status,200);assert.equal(file.headers.get('content-type'),'application/pdf');
+ // Mandatory RH uses real server dates and its own QA recurring schedule.
+ const next=new Date(day+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+((6-next.getUTCDay()+7)%7));const due=next.toISOString().slice(0,10);
+ const rule=(await pool.query("INSERT INTO finance_rules(title,kind,scope,owner,currency,base,frequency,day,starts,member_id) VALUES($1,'expense','agency','agency','PEN',37500,'weekly',6,$2,$3) RETURNING id",[run,day,staff.id])).rows[0].id;
+ await pool.query('INSERT INTO finance_rh_policies(member_id,rule_id,starts) VALUES($1,$2,$3)',[staff.id,rule,day]);
+ assert.equal((await api(other,'/api/finanzas/rh-requerimiento')).data,null);
+ let req=(await api(staff,'/api/finanzas/rh-requerimiento')).data;assert.equal(req.due,due);assert.equal(req.gross,37500);assert.equal(req.blocked,req.deadline<=day);
+ const form=upload('weekly','',37500);form.set('period',due.slice(0,7));form.set('payroll_due',due);
+ const wrong=upload('wrong-amount','',100);wrong.set('period',due.slice(0,7));wrong.set('payroll_due',due);assert.equal((await api(staff,undefined,wrong)).status,400);
+ const foreignDue=upload('foreign-due','',37500);foreignDue.set('payroll_due','2020-01-01');assert.equal((await api(staff,undefined,foreignDue)).status,409);
+ const result=await api(staff,undefined,form);assert.equal(result.status,200,JSON.stringify(result.data));const weeklyDoc=result.data.id;
+ req=(await api(staff,'/api/finanzas/rh-requerimiento')).data;assert(req.due>due);assert.equal(req.blocked,false);
+ assert.equal((await api(staff,undefined,form)).status,409);
+ await change(admin,{action:'reviewReceipt',id:weeklyDoc,status:'rejected',note:'Corrige el documento QA'});
+ req=(await api(staff,'/api/finanzas/rh-requerimiento')).data;assert.equal(req.due,due);assert.equal(req.correction,'Corrige el documento QA');
+ const fixed=upload('weekly-fixed','',37500);fixed.set('period',due.slice(0,7));fixed.set('payroll_due',due);assert.equal((await api(staff,undefined,fixed)).status,200);
+ assert((await api(staff,'/api/finanzas/rh-requerimiento')).data.due>due);
+ console.log('PASS RH obligatorio: política individual, fecha del servidor, importe/periodo/fecha, semana independiente, rechazo/corrección, doble envío y desbloqueo al recibir.');
  console.log('PASS API: usuarios QA aislados, equipo activo, permisos, origen, RH privado, moneda/importe/propietario, duplicados, revisión, pago parcial/completo, idempotencia, anulación, historial, vinculación y pendiente sin salida de dinero.');
  }finally{
  for(const s of sessions)await s.auth.signOut({scope:'local'});
@@ -67,6 +84,8 @@ function upload(n,chargeId='',gross=180000){const f=new FormData();for(const[k,v
  await pool.query('DELETE FROM finance_documents WHERE member_id=ANY($1::uuid[])',[members]);
  await pool.query('DELETE FROM finance_movements WHERE created_by=ANY($1::uuid[])',[members]);
  await pool.query('DELETE FROM finance_charges WHERE member_id=ANY($1::uuid[])',[members]);
+ await pool.query('DELETE FROM finance_rh_policies WHERE member_id=ANY($1::uuid[])',[members]);
+ await pool.query('DELETE FROM finance_rules WHERE member_id=ANY($1::uuid[])',[members]);
  if(account)await pool.query('DELETE FROM finance_accounts WHERE id=$1',[account]);
  await pool.query('DELETE FROM finance_access WHERE member_id=ANY($1::uuid[])',[members]);
  await pool.query('DELETE FROM team_members WHERE id=ANY($1::uuid[])',[members]);

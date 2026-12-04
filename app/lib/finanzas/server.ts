@@ -147,7 +147,7 @@ const paymentHistorySql = `COALESCE((SELECT jsonb_agg(jsonb_build_object('id',m.
 export async function documents(member: { id: string; manager: boolean }): Promise<Receipt[]> {
   const rows = (
     await db().query(
-      `SELECT d.id,d.kind,d.charge_id,c.title AS charge_title,d.member_id,t.nombre AS member_name,d.filename,d.number,to_char(d.period,'YYYY-MM') AS period,d.gross,d.withholding,d.currency,d.status,d.review_note,d.created_at,c.base+c.tax AS payment_total,c.state AS payment_state,c.prior_credit,${paymentHistorySql} AS payment_history FROM finance_documents d JOIN team_members t ON t.id=d.member_id LEFT JOIN finance_charges c ON c.id=d.charge_id AND c.currency=d.currency AND (d.kind<>'rh' OR (c.member_id=d.member_id AND c.kind='expense' AND c.base+c.tax=d.gross)) WHERE ($1::boolean OR d.member_id=$2) ORDER BY d.created_at DESC LIMIT 500`,
+      `SELECT d.id,d.kind,d.payroll_due::text,d.charge_id,c.title AS charge_title,d.member_id,t.nombre AS member_name,d.filename,d.number,to_char(d.period,'YYYY-MM') AS period,d.gross,d.withholding,d.currency,d.status,d.review_note,d.created_at,c.base+c.tax AS payment_total,c.state AS payment_state,c.prior_credit,${paymentHistorySql} AS payment_history FROM finance_documents d JOIN team_members t ON t.id=d.member_id LEFT JOIN finance_charges c ON c.id=d.charge_id AND c.currency=d.currency AND (d.kind<>'rh' OR (c.member_id=d.member_id AND c.kind='expense' AND c.base+c.tax=d.gross)) WHERE ($1::boolean OR d.member_id=$2) ORDER BY d.created_at DESC LIMIT 500`,
       [member.manager, member.id],
     )
   ).rows;
@@ -698,17 +698,18 @@ export async function mutate(
       );
       id = b.id;
     } else if (b.action === "assignReceipt") {
-      const doc = (await c.query("SELECT * FROM finance_documents WHERE id=$1 FOR UPDATE", [b.id])).rows[0];
+      const doc = (await c.query("SELECT *,payroll_due::text FROM finance_documents WHERE id=$1 FOR UPDATE", [b.id])).rows[0];
       if (!doc || doc.kind !== "rh") throw new FinanceError("RH no encontrado", 404);
       if (doc.status === "rejected") throw new FinanceError("Primero revisa el RH corregido");
       if (doc.charge_id) throw new FinanceError("Este RH ya está vinculado a un pago; actualiza el historial antes de continuar");
       let chargeId = b.charge_id;
       if (chargeId) {
-        const charge = (await c.query("SELECT * FROM finance_charges WHERE id=$1 FOR UPDATE", [chargeId])).rows[0];
-        if (!charge || charge.state === "void" || charge.kind !== "expense" || charge.member_id !== doc.member_id || charge.currency !== doc.currency || charge.base + charge.tax !== doc.gross)
+        const charge = (await c.query("SELECT *,due::text FROM finance_charges WHERE id=$1 FOR UPDATE", [chargeId])).rows[0];
+        if (!charge || charge.state === "void" || charge.kind !== "expense" || charge.member_id !== doc.member_id || charge.currency !== doc.currency || charge.base + charge.tax !== doc.gross || (doc.payroll_due && String(charge.due).slice(0, 10) !== doc.payroll_due))
           throw new FinanceError("Elige un pago del mismo integrante, moneda e importe bruto");
       } else {
         if (!b.due) throw new FinanceError("Indica la fecha prevista del pago");
+        if (doc.payroll_due && b.due !== doc.payroll_due) throw new FinanceError("La fecha debe coincidir con el pago indicado en el RH");
         // Serialize duplicate preparation for this member, including concurrent RH uploads.
         await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", ['rh-charge:' + doc.member_id]);
         const similar = await c.query("SELECT id FROM finance_charges WHERE member_id=$1 AND kind='expense' AND currency=$2 AND base+tax=$3 AND state<>'void' AND to_char(due,'YYYY-MM')=to_char($4::date,'YYYY-MM') LIMIT 1", [doc.member_id,doc.currency,doc.gross,b.due]);

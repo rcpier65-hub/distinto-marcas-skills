@@ -157,6 +157,7 @@ export type Movement = {
   created_at: string;
 };
 export type Receipt = {
+  payroll_due?: string | null;
   charge_id: string | null;
   charge_title: string | null;
   id: string;

@@ -4,7 +4,8 @@ import type { Receipt, MemberPayment } from "@/lib/finanzas/model";
 import { amount } from "@/lib/finanzas/model";
 import { DocumentsPanel, PaymentStatus } from "../finanzas/documents-panel";
 import styles from "../finanzas/receipts.module.css";
-type Data = {documents:Receipt[]; payments:MemberPayment[]};
+import type { RHRequirement } from '@/lib/finanzas/rh-requirement-model';
+type Data = {documents:Receipt[]; payments:MemberPayment[]; requirement?: RHRequirement | null};
 export function MemberReceipts({initial,month}:{initial:Data;month:string}) {
   const [data,setData]=useState(initial),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const pending=useRef(false);
@@ -28,7 +29,7 @@ export function MemberReceipts({initial,month}:{initial:Data;month:string}) {
   return <>
     <div className={styles.toolbar}><span>Los estados se actualizan al registrar cada pago.</span><button onClick={()=>void refresh()} disabled={busy}>{busy?'Actualizando…':'Actualizar'}</button></div>
     {error && <p role="alert">{error}</p>}
-    <DocumentsPanel initial={data.documents} manager={false} month={month} onChange={refresh}
+    <DocumentsPanel initial={data.documents} manager={false} month={month} onChange={refresh} requirement={data.requirement}
       charges={data.payments.filter(p=>p.payment.state!=='void').map(p=>({id:p.id,title:`${p.title} · ${p.due} · ${amount(p.payment.total,p.currency)}`}))}/>
     <section className={styles.section}>
       <h2>Mis pagos</h2><p>Pagos previstos y registrados a tu nombre, incluso si todavía no adjuntaste el RH.</p>
