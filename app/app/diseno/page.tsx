@@ -127,8 +127,11 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const ids = (allRows as any[]).map((r) => r.id as string)
-    if (ids.length) {
-      const { data: ents } = await service.from('diseno_entregables').select('tarea_id, listo_at').in('tarea_id', ids)
+    // Lotes cortos evitan URLs demasiado largas al incluir el historial.
+    for (let start = 0; start < ids.length; start += 100) {
+      const batch = ids.slice(start, start + 100)
+      const ents = await readPublicationPages((from, to) => service.from('diseno_entregables')
+        .select('id, tarea_id, listo_at').in('tarea_id', batch).order('id').range(from, to))
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       for (const e of (ents ?? []) as any[]) {
         const c = entregablesPorTarea.get(e.tarea_id) ?? { total: 0, listos: 0 }
