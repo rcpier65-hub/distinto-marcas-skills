@@ -12,7 +12,7 @@ const f={id:randomUUID(),legacy:randomUUID(),excluded:randomUUID(),brand:randomU
 async function ok(p){const r=await p;assert.ifError(r.error);return r.data;}
 async function cleanup(x){
  assert(x.slug.startsWith('qa-diseno-completados-'));
- await pool.query('DELETE FROM actividad WHERE entidad_id=ANY($1::uuid[]) OR team_member_id=$2',[ [x.id,x.legacy,x.excluded],x.member]);
+ await pool.query('DELETE FROM actividad WHERE entidad_id=ANY($1::text[]) OR team_member_id=$2',[ [x.id,x.legacy,x.excluded],x.member]);
  await pool.query('DELETE FROM publicaciones WHERE marca_id=$1',[x.brand]);
  await pool.query('DELETE FROM team_members WHERE id=$1',[x.member]);
  if(x.user)await ok(service.auth.admin.deleteUser(x.user));
