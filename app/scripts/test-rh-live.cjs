@@ -64,15 +64,15 @@ function upload(n,chargeId='',gross=180000){const f=new FormData();for(const[k,v
  const rule=(await pool.query("INSERT INTO finance_rules(title,kind,scope,owner,currency,base,frequency,day,starts,member_id) VALUES($1,'expense','agency','agency','PEN',37500,'weekly',6,$2,$3) RETURNING id",[run,day,staff.id])).rows[0].id;
  await pool.query('INSERT INTO finance_rh_policies(member_id,rule_id,starts) VALUES($1,$2,$3)',[staff.id,rule,day]);
  assert.equal((await api(other,'/api/finanzas/rh-requerimiento')).data,null);
- let req=(await api(staff,'/api/finanzas/rh-requerimiento')).data;assert.equal(req.due,due);assert.equal(req.gross,37500);assert.equal(req.blocked,req.deadline<=day);
+ let requiredRH=(await api(staff,'/api/finanzas/rh-requerimiento')).data;assert.equal(requiredRH.due,due);assert.equal(requiredRH.gross,37500);assert.equal(requiredRH.blocked,requiredRH.deadline<=day);
  const form=upload('weekly','',37500);form.set('period',due.slice(0,7));form.set('payroll_due',due);
  const wrong=upload('wrong-amount','',100);wrong.set('period',due.slice(0,7));wrong.set('payroll_due',due);assert.equal((await api(staff,undefined,wrong)).status,400);
  const foreignDue=upload('foreign-due','',37500);foreignDue.set('payroll_due','2020-01-01');assert.equal((await api(staff,undefined,foreignDue)).status,409);
  const result=await api(staff,undefined,form);assert.equal(result.status,200,JSON.stringify(result.data));const weeklyDoc=result.data.id;
- req=(await api(staff,'/api/finanzas/rh-requerimiento')).data;assert(req.due>due);assert.equal(req.blocked,false);
+ requiredRH=(await api(staff,'/api/finanzas/rh-requerimiento')).data;assert(requiredRH.due>due);assert.equal(requiredRH.blocked,false);
  assert.equal((await api(staff,undefined,form)).status,409);
  await change(admin,{action:'reviewReceipt',id:weeklyDoc,status:'rejected',note:'Corrige el documento QA'});
- req=(await api(staff,'/api/finanzas/rh-requerimiento')).data;assert.equal(req.due,due);assert.equal(req.correction,'Corrige el documento QA');
+ requiredRH=(await api(staff,'/api/finanzas/rh-requerimiento')).data;assert.equal(requiredRH.due,due);assert.equal(requiredRH.correction,'Corrige el documento QA');
  const fixed=upload('weekly-fixed','',37500);fixed.set('period',due.slice(0,7));fixed.set('payroll_due',due);assert.equal((await api(staff,undefined,fixed)).status,200);
  assert((await api(staff,'/api/finanzas/rh-requerimiento')).data.due>due);
  console.log('PASS RH obligatorio: política individual, fecha del servidor, importe/periodo/fecha, semana independiente, rechazo/corrección, doble envío y desbloqueo al recibir.');
