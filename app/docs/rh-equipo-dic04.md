@@ -19,3 +19,11 @@ Base comprobada: producción VPS `51580dd`, con documentación `4addd126` conser
 `test-rh-live.cjs`: candidato VPS, usuarios y registros temporales propios; permisos, privacidad, vinculación, pagos, idempotencia, anulación y limpieza. No usa sesiones de integrantes reales.
 
 Consultar versión vigente antes de publicar. La verificación de publicación se registra al finalizar.
+
+## Publicación verificada · 4 de diciembre de 2026
+
+Producción `/api/version` = `407583e`, commit `407583e8157eacf88c78f0d85c7ee3f52864bb71`. Se confirmó `51580dd` inmediatamente antes de promover. Se preserva la base de Inicio, agenda, Meta y todos los módulos anteriores.
+
+Compilación webpack, TypeScript, lint afectado, modelos de Finanzas/registro rápido/RH y UI Chromium escritorio y móvil aprobados. Capturas `output/rh-equipo-dic04/` en la carpeta compartida; móvil emulado, no dispositivo físico. Integración del candidato aprobada con cuatro cuentas QA propias, verificando aislamiento, acceso activo, descarga privada, Origin, importes, duplicados, revisión, pago parcial/completo, concurrencia idempotente, anulación, conservación de documentos y vinculación sin movimiento bancario. Datos y sesiones QA retirados. No se usaron sesiones del equipo ni se enviaron correos.
+
+Publicación por overlay `.next` compilado localmente sobre la imagen Linux vigente, sin cambios de dependencias. Fuente archivada en `/docker/distinto-agencia/rh-407583e/source-407583e.tar.gz`; runtime en la misma carpeta. Imagen `distinto-agencia:rh-407583e`; retorno `distinto-agencia:before-rh-407583e`. Compose y app.env cotejados por SHA-256 sin cambios; conservadas las tres redes existentes. Candidato retirado. Prueba de salud pública aprobada: versión, login, acceso anónimo bloqueado y recursos RH/Inicio servidos. No hay migración ni cambios financieros reales.
