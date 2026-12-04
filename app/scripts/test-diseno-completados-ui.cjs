@@ -10,13 +10,13 @@ const browser=await chromium.launch({headless:true,executablePath:'/Applications
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.context().addCookies(f.cookies.map(c=>({...c,url:base,sameSite:'Lax'})));
- await page.goto(base+'/diseno');const search=page.getByPlaceholder('Buscar tarea, marca o descripción…');await search.waitFor();
+ await page.goto(base+'/diseno');await page.waitForLoadState('networkidle');const search=page.getByPlaceholder('Buscar tarea, marca o descripción…');await search.waitFor();
  for(const name of ['Distribuidora. Post Navidad','Kintu. Post Navidad','Post. Navidad lamparas']){
   await search.fill(name);await page.getByText(name,{exact:true}).waitFor();
  }
  await search.fill('Kintu. Post Navidad');
  if(process.env.QA_OUTPUT){fs.mkdirSync(process.env.QA_OUTPUT,{recursive:true});await page.screenshot({path:path.join(process.env.QA_OUTPUT,'navidad-recuperados.png'),fullPage:true});}
- await search.fill('QA Navidad '+f.id);await page.getByText('QA Navidad '+f.id,{exact:true}).click();await page.waitForURL('**/publicaciones/'+f.id);
+ await search.fill('QA Navidad '+f.id);await page.getByText('QA Navidad '+f.id,{exact:true}).click();await page.waitForURL('**/publicaciones/'+f.id);await page.waitForLoadState('networkidle');
  await page.getByRole('button',{name:'Enlace del diseño terminado',exact:true}).click();
  await page.getByTitle('Editar / cambiar link',{exact:true}).click();
  const field=page.getByPlaceholder('https://drive.google.com/… o Canva');await field.waitFor();assert.match(await field.inputValue(),/^https:\/\/example.com\/diseno-qa(?:-final)?\.pdf$/);
@@ -24,7 +24,7 @@ try{
  await page.reload();await page.waitForLoadState('networkidle');await page.getByRole('button',{name:'Enlace del diseño terminado',exact:true}).click();
  if(process.env.QA_OUTPUT)await page.screenshot({path:path.join(process.env.QA_OUTPUT,'enlace-guardado.png'),fullPage:true});
  console.log('Enlaces tras recarga:',await page.getByRole('link').filter({hasText:/Abrir diseño/}).allTextContents());assert.equal(await page.getByRole('link',{name:'↗ Abrir diseño',exact:true}).getAttribute('href'),'https://example.com/diseno-qa-final.pdf');
- await page.goBack();await page.waitForURL('**/diseno');await search.waitFor();await page.waitForFunction(name=>document.querySelector('input[placeholder="Buscar tarea, marca o descripción…"]')?.value===name,'QA Navidad '+f.id);await page.getByText('QA Navidad '+f.id,{exact:true}).waitFor();
+ await page.goBack();await page.waitForURL('**/diseno');await page.waitForLoadState('networkidle');await search.waitFor();await page.waitForFunction(name=>document.querySelector('input[placeholder="Buscar tarea, marca o descripción…"]')?.value===name,'QA Navidad '+f.id);await page.getByText('QA Navidad '+f.id,{exact:true}).waitFor();
  await page.reload();await page.getByText('QA Navidad '+f.id,{exact:true}).waitFor();
  await page.setViewportSize({width:390,height:844});await search.fill('Kintu. Post Navidad');await page.getByText('Kintu. Post Navidad',{exact:true}).waitFor();
  if(process.env.QA_OUTPUT)await page.screenshot({path:path.join(process.env.QA_OUTPUT,'navidad-mobile.png'),fullPage:true});
