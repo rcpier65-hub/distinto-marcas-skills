@@ -7,6 +7,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { registrarActividad } from '@/lib/actividad/registrar'
 import { enviarPushAClientesDeMarca } from '@/lib/push/send'
 import type { EstadoPublicacion, EstadoTarea } from '@/lib/types/database'
+import { hasDesignHistory } from '@/lib/diseno/board'
 
 export type UpdatePublicacionInput = {
   nombre?: string
@@ -111,7 +112,7 @@ export async function updatePublicacion(
       .select('es_tarea_diseno, estado, fecha_publicacion, diseno_terminado_at, disenador_nombre')
       .eq('id', id)
       .maybeSingle()
-    const esDiseno = ctx?.es_tarea_diseno === true || update.es_tarea_diseno === true
+    const esDiseno = hasDesignHistory(ctx) || update.es_tarea_diseno === true
     if (input.estado_tarea === 'listo' && input.editado === undefined && input.disenado === undefined) {
       if (esDiseno) update.disenado = true
       else update.editado = true
@@ -130,18 +131,17 @@ export async function updatePublicacion(
           if (d && d[0]?.id) update.disenador_id = d[0].id
         }
       }
-      if (ctx?.fecha_publicacion) {
-        update.es_tarea_diseno = false
-      }
+      if (input.es_tarea_diseno !== false) update.es_tarea_diseno = true
     }
   } else if (input.estado_tarea === 'sin_empezar' || input.estado_tarea === 'en_progreso' || input.estado_tarea === 'pausada') {
     const { data: ctxR } = await service
       .from('publicaciones')
-      .select('es_tarea_diseno')
+      .select('es_tarea_diseno, diseno_terminado_at')
       .eq('id', id)
       .maybeSingle()
-    if (ctxR?.es_tarea_diseno === true || update.es_tarea_diseno === true) {
+    if (hasDesignHistory(ctxR) || update.es_tarea_diseno === true) {
       update.diseno_terminado_at = null
+      if (input.es_tarea_diseno !== false) update.es_tarea_diseno = true
     }
   }
 
@@ -158,21 +158,12 @@ export async function updatePublicacion(
       .eq('id', id)
       .maybeSingle()
     if (ctxRev) {
-      const esDiseno = ctxRev.es_tarea_diseno === true || update.es_tarea_diseno === true || ctxRev.estado === 'disenar'
+      const esDiseno = hasDesignHistory(ctxRev) || update.es_tarea_diseno === true || ctxRev.estado === 'disenar'
       if (!esDiseno) {
         if (input.editado === undefined) update.editado = true
         if (!ctxRev.editado_at && update.editado_at === undefined) update.editado_at = new Date().toISOString()
       }
-      /* Solo sacar de /diseno al avanzar pipeline si diseño YA selló.
-         Si no, Lorena avanzando deja el post "listo" mágico sin reporte (5549e47c). */
-      if (
-        esDiseno &&
-        ctxRev.fecha_publicacion &&
-        update.es_tarea_diseno === undefined &&
-        ctxRev.diseno_terminado_at
-      ) {
-        update.es_tarea_diseno = false
-      }
+      // Avanzar a aprobación/publicación conserva el historial en Diseño.
       if (input.estado === 'aprobar' && ctxRev.estado !== 'aprobar') {
         const mm = Array.isArray(ctxRev.marca) ? ctxRev.marca[0] : ctxRev.marca
         if (mm?.id) {
@@ -241,6 +232,6 @@ export async function updatePublicacion(
   revalidatePath(`/publicaciones/${id}`)
   revalidatePath('/publicaciones')
   revalidatePath('/publicaciones/tabla')
-  if (activoParaDiseno || input.es_tarea_diseno !== undefined) revalidatePath('/diseno')
+  if (activoParaDiseno || input.es_tarea_diseno !== undefined || input.estado_tarea !== undefined || input.drive_resultado_url !== undefined) revalidatePath('/diseno')
   return { ok: true }
 }

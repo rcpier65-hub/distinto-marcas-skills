@@ -57,7 +57,11 @@ export async function marcarParaDiseno(
   const service = createServiceClient() as any
 
   const update: Record<string, unknown> = { es_tarea_diseno: value, updated_by: user.id }
-  if (value) update.estado_tarea = 'sin_empezar'
+  if (value) {
+    update.estado_tarea = 'sin_empezar'
+    update.diseno_terminado_at = null
+    update.archived_at = null
+  }
 
   const { error } = await service.from('publicaciones').update(update).eq('id', id)
   if (error) return { ok: false, error: error.message }

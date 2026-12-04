@@ -8,6 +8,8 @@
 
 import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
+import { DESIGN_BOARD_FILTER } from '@/lib/diseno/board'
+import { readPublicationPages } from '@/lib/publicaciones/read-pages'
 import { checkApiBearer } from '@/lib/api/auth'
 
 export const dynamic = 'force-dynamic'
@@ -23,7 +25,7 @@ export async function GET(request: Request) {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const service = createServiceClient() as any
-  let q = service
+  const query = () => service
     .from('publicaciones')
     .select(`
       id, nombre, descripcion, fecha_diseno, fecha_entrega, estado_tarea, motivo_pausa,
@@ -32,19 +34,26 @@ export async function GET(request: Request) {
     `)
     /* Solo tareas del módulo Diseño (modelo Pedro: base aparte).
        Las pubs del pipeline en etapa 'disenar' NO entran. */
-    .eq('es_tarea_diseno', true)
-    .order('fecha_diseno', { ascending: true, nullsFirst: false })
+    .or(DESIGN_BOARD_FILTER)
+    .order('fecha_diseno', { ascending: true, nullsFirst: false }).order('id')
 
-  if (subEstado) q = q.eq('estado_tarea', subEstado)
+  let marcaId: string | undefined
   if (marca) {
-    const { data: m } = await service
-      .from('marcas').select('id').eq('slug', marca).maybeSingle()
-    if (m?.id) q = q.eq('marca_id', m.id)
+    const { data: m } = await service.from('marcas').select('id').eq('slug', marca).maybeSingle()
+    if (!m?.id) return NextResponse.json({ ok: true, total: 0, tareas: [] })
+    marcaId = m.id
   }
-
-  const { data, error } = await q
-
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 })
+  let data
+  try {
+    data = await readPublicationPages((from, to) => {
+      let q = query()
+      if (subEstado) q = q.eq('estado_tarea', subEstado)
+      if (marcaId) q = q.eq('marca_id', marcaId)
+      return q.range(from, to)
+    })
+  } catch (error) {
+    return NextResponse.json({ ok: false, error: (error as { message?: string }).message ?? 'No se pudo cargar Diseño' }, { status: 500 })
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const tareas = ((data ?? []) as any[]).map((t) => {

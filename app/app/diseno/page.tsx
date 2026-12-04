@@ -1,12 +1,4 @@
-// app/app/diseno/page.tsx
-//
-// Vista Diseño v2 (rediseño Pedro 2026-06-05):
-//   - Carga publicaciones con fecha_diseno en mayo+junio 2026 OR
-//     tareas standalone (marca = 'interno') sin fecha
-//   - Excluye archivadas por default — el filtro está client-side y
-//     se puede invertir con toggle
-//   - Trae descripcion + fecha_entrega (columnas nuevas, defensive
-//     retry sin ellas si la migration aún no se aplicó)
+// Tablero de asignaciones explícitas e historial de diseño terminado.
 
 import { bocetosDeDisenos } from '@/lib/diseno/boceto'
 import { actor } from '@/lib/estrategia/access'
@@ -16,6 +8,8 @@ import { requireUser } from '@/lib/auth/get-user'
 import { createServiceClient } from '@/lib/supabase/service'
 import { DisenoView } from '@/components/views/DisenoView'
 import type { DisenoEntry, EstadoPub } from '@/lib/diseno/types'
+import { DESIGN_BOARD_FILTER } from '@/lib/diseno/board'
+import { readPublicationPages } from '@/lib/publicaciones/read-pages'
 import { normalizeSubEstado } from '@/lib/diseno/types'
 import { colorDeMarca } from '@/lib/marcas/branding'
 import { DisenoFechasShell, type FechaTablero } from '@/components/views/DisenoFechasShell'
@@ -63,14 +57,6 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const service = createServiceClient() as any
 
-  /* Traemos:
-     - Las publicaciones con fecha_diseno en mayo+junio (sin importar
-       si tienen fecha_publicacion). Esto incluye tareas para publicar
-       y standalone que ya tienen fecha de diseño asignada.
-     - Las publicaciones de marca='interno' SIN fecha_diseno (Manual
-       de marca recién creada que no tiene fecha aún) — útil para no
-       perderlas en el módulo.
-     - Todas las marcas para el dropdown del modal. */
   const SELECT = `
     id, nombre, descripcion,
     fecha_publicacion, fecha_diseno, fecha_entrega,
@@ -88,56 +74,22 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
     marca:marcas(slug, nombre, color_primario_hex, emoji_marca)
   `
 
-  /* QUERY UNIFICADA basada en el PIPELINE de diseño.
-     Una tarea entra a /diseno si:
-       - estado_publicacion = 'disenar' (etapa diseño)
-       - portada_lista = false (filtro Notion-style "Diseño Ailyn")
-
-     IMPORTANTE: NO filtramos las archivadas a nivel servidor.
-     Pedro pidió que el Kanban tenga columna "Archivado" como 4ta
-     bucket; si las filtráramos acá, esa columna quedaría vacía y
-     las tareas "desaparecerían" al archivarlas.
-     La tabla las oculta cliente-side con filters.mostrarArchivadas
-     (default false); el Kanban las muestra siempre. */
-  /* MODELO PEDRO (19-jun-2026): opt-in EXPLÍCITO. Antes una tarea entraba si
-     estado='disenar' → cualquier campaña entera (los 6 "Día del Padre")
-     inundaba el tablero de Ailyn apenas pasaba a esa etapa. Pedro: "pon un
-     botón 'Para diseño' y cuando esté activo le aparece a Ailyn, NO todas".
-     Ahora SOLO entran las publicaciones con el flag es_tarea_diseno=true
-     (lo prende Lorena con el botón "Para diseño", o lo trae una tarea creada
-     en el propio módulo Diseño). Desacopla "etapa diseñar" de "Ailyn la trabaja". */
-  let res = await service
-    .from('publicaciones')
-    .select(SELECT)
-    .eq('es_tarea_diseno', true)
+  // El sello recupera diseños históricos desasignados al completarse. Cambiar
+  // únicamente la etapa de una publicación no la incorpora al tablero.
+  const read = (columns: string) => readPublicationPages((from, to) => service
+    .from('publicaciones').select(columns).or(DESIGN_BOARD_FILTER)
     .order('fecha_diseno', { ascending: true, nullsFirst: false })
-    .order('created_at', { ascending: false })
-    .limit(1000)
-
+    .order('created_at', { ascending: false }).order('id').range(from, to))
   let migrationPendiente = false
-  /* Defensive: si alguna columna nueva del SELECT no existe todavía
-     (típicamente `marcas_extra`, cuya migración Pedro corre a mano),
-     reintentamos con un SELECT mínimo.
-     CRÍTICO (19-jun-2026): el fallback DEBE conservar la MISMA semántica
-     que el primario — opt-in explícito por `es_tarea_diseno`. Antes filtraba
-     por `estado='disenar'` y eso reactivaba la INUNDACIÓN del tablero de
-     Ailyn apenas faltaba `marcas_extra` (un fallback nunca debe cambiar QUIÉN
-     ve la tarea, solo degradar capacidades como mostrar etiquetas). */
-  if (
-    res.error?.code === '42703' ||
-    /descripcion|fecha_entrega|fecha_marcada_para_disenar|es_tarea_diseno|marcas_extra/i.test(res.error?.message ?? '')
-  ) {
+  let rows
+  try {
+    rows = await read(SELECT)
+  } catch (error) {
+    const e = error as { code?: string; message?: string }
+    if (e.code !== '42703' && !/descripcion|fecha_entrega|fecha_marcada_para_disenar|marcas_extra/i.test(e.message ?? '')) throw error
     migrationPendiente = true
-    res = await service
-      .from('publicaciones')
-      .select(FALLBACK_SELECT)
-      .eq('es_tarea_diseno', true)
-      .order('fecha_diseno', { ascending: true, nullsFirst: false })
-      .order('created_at', { ascending: false })
-      .limit(1000)
+    rows = await read(FALLBACK_SELECT)
   }
-  const resA = res
-  const resB = { data: [] as unknown[], error: null as null }
 
   /* Marcas para el modal de nueva tarea — activas, sin "interno"
      (bucket default cuando NO eligen marca). Alineado con /diseno/[id]
@@ -158,34 +110,9 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
     .order('fecha')
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const rowsA = (resA.data ?? []) as any[]
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const rowsB = (resB.data ?? []) as any[]
-  // Dedup por id (por si Query B trae uno que también está en A)
-  const seen = new Set<string>()
-  const allRows = [...rowsA, ...rowsB].filter((r) => {
-    if (seen.has(r.id)) return false
-    seen.add(r.id)
-    return true
-  }).filter((r) => {
-    /* Ailyn 493525fb + 5549e47c: posts de grilla terminados solo salen del
-       tablero si diseño selló (diseno_terminado_at). Si están listo/enviado
-       sin sello (Lorena avanzó pipeline o Mandar a diseño sobre un listo),
-       DEBEN seguir visibles — si no, "se hacen solitas" y no salen en el
-       reporte. Standalone sin fecha_publicacion siguen en Listo hasta archivar. */
-    const sub = (r.estado_tarea ?? '') as string
-    if (
-      r.fecha_publicacion &&
-      (sub === 'listo' || sub === 'enviado' || sub === 'archivado') &&
-      r.diseno_terminado_at
-    ) {
-      return false
-    }
-    return true
-  })
+  const allRows = rows as any[]
 
   /* Lookup de marca por id, para resolver las etiquetas extra (marcas_extra). */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const marcaById = new Map<string, { slug: string; nombre: string; color: string; emoji: string | null }>()
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   for (const m of ((marcasResult.data ?? []) as any[])) {
@@ -195,7 +122,6 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
     })
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   /* Conteo de entregables por tarea (Historia 1/2/3…). */
   const entregablesPorTarea = new Map<string, { total: number; listos: number }>()
   try {
@@ -213,7 +139,7 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
   } catch { /* sin tabla todavía */ }
 
   const bocetos = await bocetosDeDisenos(await actor(), allRows.map(r => r.id))
-  const entries: DisenoEntry[] = allRows.map((r: any) => {
+  const entries: DisenoEntry[] = allRows.map((r) => {
     const marca = Array.isArray(r.marca) ? r.marca[0] : r.marca
     const slug = marca?.slug ?? 'unknown'
     const primaryTag = {

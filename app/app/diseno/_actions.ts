@@ -157,10 +157,11 @@ export async function updateDisenoEntry(
           if (d && d[0]?.id) update.disenador_id = d[0].id
         }
       }
-      /* Grilla: al sellar, salir del tablero (mismo criterio que updatePublicacion). */
-      if (prev?.fecha_publicacion) update.es_tarea_diseno = false
+      // Completar cambia de columna, no borra la asignación a Diseño.
+      update.es_tarea_diseno = true
     } else if (patch.subEstado === 'sin_empezar' || patch.subEstado === 'en_progreso' || patch.subEstado === 'pausada') {
       update.diseno_terminado_at = null
+      update.es_tarea_diseno = true
     }
     if (patch.subEstado === 'archivado') {
       update.archived_at = new Date().toISOString()
@@ -261,6 +262,10 @@ export async function archivarTarea(id: string, archivar: boolean): Promise<Acti
     estado_tarea: nuevo,
     updated_by: user.id,
     archived_at: archivar ? new Date().toISOString() : null,
+  }
+  if (!archivar) {
+    update.es_tarea_diseno = true
+    update.diseno_terminado_at = null
   }
   const { error } = await service.from('publicaciones').update(update).eq('id', id)
   if (error) {

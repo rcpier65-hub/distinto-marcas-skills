@@ -16,7 +16,7 @@
 
 import Link from 'next/link';
 import { ReviewLink } from '@/components/creative-review/link';
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { type SetStateAction, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Palette as IcoPaleta, ImageIcon as IcoPost, GalleryHorizontalEnd as IcoCarrusel, CircleFadingPlus as IcoHistoria, Briefcase as IcoInterno, X as IcoX, CalendarDays as IcoCal, Video as IcoVideo, Sun as IcoHoy, Check as IcoCheck, ChevronDown as IcoChevron, Sparkles as IcoMagia, Loader2 as IcoCargando, Clock as IcoReloj, ChevronLeft as IcoAnt, ChevronRight as IcoSig, Plus as IcoMas, Link2 as IcoLink, Trash2 as IcoBorrar } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -151,7 +151,14 @@ export function DisenoView({
   initialNuevo,
 }: Props) {
   const router = useRouter()
-  const [entries, setEntries] = useState(initialEntries)
+  // Optimismo ligado a la versión recibida: un refresh del servidor debe
+  // recuperar las tareas nuevas sin reiniciar filtros ni la vista elegida.
+  const [localEntries, setLocalEntries] = useState<{ source: DisenoEntry[]; rows: DisenoEntry[] } | null>(null)
+  const entries = localEntries?.source === initialEntries ? localEntries.rows : initialEntries
+  const setEntries = (action: SetStateAction<DisenoEntry[]>) => setLocalEntries((prev) => {
+    const current = prev?.source === initialEntries ? prev.rows : initialEntries
+    return { source: initialEntries, rows: typeof action === 'function' ? action(current) : action }
+  })
   const [, startTransition] = useTransition()
   /* Default Kanban: Pedro confirmó que es la vista principal del
      diseñador. La tabla queda como vista secundaria para edición masiva. */
