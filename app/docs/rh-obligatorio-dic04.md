@@ -21,4 +21,14 @@ Migración aditiva `20261204150000_rh_obligatorio.sql`: tabla privada `finance_r
 
 Pruebas puras: fines de semana, pagos mensuales/semanales, cambios de año, año bisiesto, fin de regla y pendientes acumulados. UI Chromium con componentes reales/datos simulados: escritorio y móvil, aviso previo, vencimiento, navegación oculta, Escape/recarga, error de subida y desbloqueo. Integración usa exclusivamente usuarios QA temporales, no sesiones reales del equipo.
 
-Verificación de publicación pendiente de registrar al terminar.
+## Publicación verificada · 4 de diciembre de 2026
+
+Producción `/api/version` = `07021d7`, commit funcional `07021d76` sobre `407583e`. Commit posterior `93659f48` solo corrige el nombre de una variable en el script QA; no cambia la app. Se revalidaron alias e imagen anterior justo antes de promover. Fuente y runtime en `/docker/distinto-agencia/rh-07021d7`; imagen `distinto-agencia:rh-07021d7`; retorno `distinto-agencia:before-rh-07021d7`.
+
+Migración aplicada y exactamente cuatro políticas activas, desde 2026-12-04. Mapeo verificado contra las reglas existentes: Ailyn `c595a828-50ba-48d2-9974-d44d85bc6395`, Erick `09a4fd94-3ad7-4b4e-b73f-bf37fcf0f3bf`, Lorena `cfb44f04-d292-4c6e-8cde-6446b2d19b02`, Pieer `f07dcc46-78a3-4aa0-af86-1f4e8b468988`. Ninguno tenía un RH vigente antes de activar. No se cambiaron reglas, fechas, importes, pagos ni sesiones del equipo.
+
+Build webpack/TypeScript, lint de archivos afectados, tests de plazos y regresión Finanzas/RH aprobados. UI real de componentes en Chromium escritorio y móvil: anuncio completo, aviso previo descartable, bloqueo obligatorio inmune a Escape/recarga/marca de visto, fecha desde servidor, datos conservados ante error y desbloqueo tras subir. Evidencia en `output/rh-obligatorio-dic04/` del workspace. Móvil emulado, no teléfono físico.
+
+Integración en candidato: privacidad, origen, archivo, importes, idempotencia, pago parcial/completo/anulado, obligación propia, regla RH individual, fecha/importe/periodo, siguientes semanas, rechazo y corrección. Solo cuentas QA nuevas, sin iniciar sesión como Ailyn ni otros miembros reales. Limpieza comprobada: cero usuarios/cuentas/reglas QA. No se enviaron correos ni mensajes. Producción pública verificó versión, login, recursos nuevos y continuidad de Inicio. Compose/app.env sin cambios por SHA-256 y tres redes conservadas; candidato retirado.
+
+Para revertir el aviso sin tocar archivos financieros, desactivar las filas correspondientes de `finance_rh_policies` es suficiente. No borrar la columna ni los RH recibidos. Antes de modificar otra vez, consultar `/api/version` y preservar esta base.
