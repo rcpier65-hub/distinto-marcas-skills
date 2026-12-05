@@ -26,6 +26,7 @@ import {
   type MonthlyCostDraft,
 } from "@/lib/finanzas/model";
 import { DocumentsPanel } from "./documents-panel";
+import { PaymentNotices } from "./payment-notices";
 import { QuickEntry } from "./quick-entry";
 import { AccountBalances } from "./account-balances";
 import { FinanceDashboard } from "./finance-dashboard";
@@ -117,6 +118,7 @@ export function FinanceView({ initial, initialTab = "Registrar" }: { initial: Fi
           </p>
         </div>
         <div className={styles.headerActions}>
+          <button onClick={()=>setTab('Avisos de pago')} aria-pressed={tab==='Avisos de pago'}>Avisos de pago</button>
           <span className={styles.secure}>
             <ShieldCheck size={16} /> Pedro y Nayeli
           </span>
@@ -144,7 +146,7 @@ export function FinanceView({ initial, initialTab = "Registrar" }: { initial: Fi
           onRefresh={() => reload()}
         />
       </div>
-      <div className={styles.toolbar}>
+      {tab !== 'Avisos de pago' && <div className={styles.toolbar}>
         <div className={styles.segment}>
           {[
             ["agency", "Agencia"],
@@ -193,6 +195,7 @@ export function FinanceView({ initial, initialTab = "Registrar" }: { initial: Fi
           <Plus size={17} /> Formulario de gasto
         </button>}
       </div>
+      }
       {error && (
         <div role="alert" className={styles.error}>
           {error}
@@ -204,7 +207,7 @@ export function FinanceView({ initial, initialTab = "Registrar" }: { initial: Fi
           {notice}
         </div>
       )}
-      {tab !== "Deudas" && <FinanceDashboard
+      {tab !== "Deudas" && tab !== "Avisos de pago" && <FinanceDashboard
         key={`${scope}-${currency}-${month}`}
         data={data} scope={scope} currency={currency} month={month}
         onCharge={(charge) => setForm({ kind: "payment", charge })}
@@ -221,6 +224,7 @@ export function FinanceView({ initial, initialTab = "Registrar" }: { initial: Fi
           "Cuentas",
           "Movimientos",
           "Documentos",
+          "Avisos de pago",
         ].map((t) => (
           <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t}>
             {t}
@@ -616,6 +620,7 @@ export function FinanceView({ initial, initialTab = "Registrar" }: { initial: Fi
           </div>
         </section>
       )}
+      {tab === "Avisos de pago" && <PaymentNotices/>}
       {tab === "Documentos" && (
         <DocumentsPanel
           initial={data.receipts}

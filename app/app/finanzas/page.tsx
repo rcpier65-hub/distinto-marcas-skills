@@ -25,5 +25,5 @@ export default async function Page({searchParams}: {searchParams: Promise<{secci
   const a = await financeMember();
   if (!a?.manager) redirect("/inicio");
   const params = await searchParams;
-  return <FinanceView initial={await loadFinance(a, today().slice(0, 7))} initialTab={params.seccion==='rh'?'Documentos':'Registrar'} />;
+  return <FinanceView initial={await loadFinance(a, today().slice(0, 7))} initialTab={params.seccion==='avisos'?'Avisos de pago':params.seccion==='rh'?'Documentos':'Registrar'} />;
 }
