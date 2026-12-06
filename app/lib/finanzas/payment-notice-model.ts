@@ -10,12 +10,14 @@ export const noticeInput = z.object({
 export type NoticeInput = z.infer<typeof noticeInput>;
 export type NoticeStatus = 'draft' | 'sending' | 'sent' | 'failed' | 'uncertain';
 export type PaymentNotice = {
+  charge_id?: string | null; movement_id?: string | null;
   id: string; recipient: string; subject: string; message: string;
   filename: string; mime_type: string; size_bytes: number; status: NoticeStatus;
   created_at: string; updated_at: string; sent_at: string | null;
   created_by_name: string | null; sent_by_name: string | null; attempts: number;
 };
-export type NoticeList = { configured: boolean; sender: string; notices: PaymentNotice[]; next: string | null };
+export type PaymentNoticeContext = { chargeId: string; movementId: string | null; title: string; recipient: string; memberName: string; amount: number; credit: number; currency: string; date: string };
+export type NoticeList = { configured: boolean; sender: string; notices: PaymentNotice[]; next: string | null; payment?: PaymentNoticeContext };
 export const noticeStatusLabels: Record<NoticeStatus, string> = {
   draft: 'Por enviar', sending: 'Enviando', sent: 'Enviado', failed: 'No enviado', uncertain: 'Envío por verificar',
 };

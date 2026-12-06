@@ -26,7 +26,8 @@ import {
   type MonthlyCostDraft,
 } from "@/lib/finanzas/model";
 import { DocumentsPanel } from "./documents-panel";
-import { PaymentNotices } from "./payment-notices";
+import { PaymentNotices, type PaymentNoticeTarget } from "./payment-notices";
+import { FINANCE_SENDER, MAX_NOTICE_FILE } from "@/lib/finanzas/payment-notice-model";
 import { PaymentDestinationDetails } from "@/components/finance/PaymentDetails";
 import { PaymentReceipt } from "./payment-receipt";
 import { QuickEntry } from "./quick-entry";
@@ -58,6 +59,7 @@ export function FinanceView({ initial, initialTab = "Registrar" }: { initial: Fi
     [currency, setCurrency] = useState("PEN"),
     [month, setMonth] = useState(initial.month),
     [form, setForm] = useState<FormState | null>(null),
+    [paymentNotice, setPaymentNotice] = useState<PaymentNoticeTarget | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -78,7 +80,7 @@ export function FinanceView({ initial, initialTab = "Registrar" }: { initial: Fi
       setBusy(false);
     }
   }
-  async function send(payload: Record<string, unknown>) {
+  async function saveRecord(payload: Record<string, unknown>): Promise<{id: string}> {
     setError("");
     setNotice("");
     const r = await fetch("/api/finanzas", {
@@ -90,6 +92,10 @@ export function FinanceView({ initial, initialTab = "Registrar" }: { initial: Fi
     if (!r.ok) throw Error(d.error);
     await reload();
     setNotice("Guardado. El historial está actualizado.");
+    return d;
+  }
+  async function send(payload: Record<string, unknown>) {
+    await saveRecord(payload);
   }
   async function quick(payload: Record<string, unknown>) {
     setBusy(true);
@@ -402,6 +408,9 @@ export function FinanceView({ initial, initialTab = "Registrar" }: { initial: Fi
                               Registrar pago
                             </button>
                           )}
+                          {c.kind === "expense" && Number(c.settled) + Number(c.prior_credit) > 0 && (
+                            <button onClick={() => setPaymentNotice({chargeId: c.id})}>Comprobante y correo</button>
+                          )}
                           {c.state === "review" && (
                             <button
                               disabled={busy}
@@ -657,11 +666,22 @@ export function FinanceView({ initial, initialTab = "Registrar" }: { initial: Fi
           scope={scope}
           currency={currency}
           onClose={() => setForm(null)}
-          onSave={send}
+          onSave={saveRecord}
+          onPaymentSaved={setPaymentNotice}
         />
       )}
+      {paymentNotice && <PaymentNoticeDialog target={paymentNotice} onClose={() => setPaymentNotice(null)}/>}
     </main>
   );
+}
+function PaymentNoticeDialog({target,onClose}:{target:PaymentNoticeTarget;onClose:()=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null),[busy,setBusy]=useState(false);
+  useEffect(()=>{dialog.current?.showModal();},[]);
+  return <dialog ref={dialog} className={styles.dialog} aria-label="Comprobante y correo" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
+    <div className={styles.sectionHead}><h2>Enviar comprobante de pago</h2><button type="button" aria-label="Cerrar comprobante" disabled={busy} onClick={onClose}>✕</button></div>
+    <PaymentNotices target={target} onBusy={setBusy}/>
+    <div className={styles.dialogFooter}><button type="button" disabled={busy} onClick={onClose}>Cerrar</button></div>
+  </dialog>;
 }
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -678,17 +698,20 @@ function FinanceForm({
   currency,
   onClose,
   onSave,
+  onPaymentSaved,
 }: {
   state: FormState;
   data: FinanceData;
   scope: string;
   currency: string;
   onClose: () => void;
-  onSave: (v: Record<string, unknown>) => Promise<void>;
+  onSave: (v: Record<string, unknown>) => Promise<{id:string}>;
+  onPaymentSaved: (target:PaymentNoticeTarget) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
     [busy, setBusy] = useState(false),
     [receiptBusy, setReceiptBusy] = useState(false),
+    [proofFile, setProofFile] = useState<File | null>(null),
     [error, setError] = useState(""),
     [paid, setPaid] = useState(true),
     [frequency, setFrequency] = useState("monthly"),
@@ -714,6 +737,7 @@ function FinanceForm({
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || receiptBusy) return;
+    if (proofFile && proofFile.size > MAX_NOTICE_FILE) {setError("El comprobante debe pesar como máximo 8 MB.");return;}
     setBusy(true);
     setError("");
     const f = new FormData(e.currentTarget),
@@ -798,7 +822,8 @@ function FinanceForm({
     if (attempt.current?.hash !== hash)
       attempt.current = { hash, id: crypto.randomUUID() };
     try {
-      await onSave({ ...p, requestId: attempt.current.id });
+      const saved = await onSave({ ...p, requestId: attempt.current.id });
+      if(s.kind === "payment" && s.charge?.kind === "expense")onPaymentSaved({chargeId:s.charge.id,movementId:saved.id,file:proofFile});
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -1085,6 +1110,12 @@ function FinanceForm({
               Saldo pendiente: {amount(remaining(s.charge!), chosenCurrency)}.
               Registra el pago realizado, aunque sea parcial.
             </p>
+            {s.charge!.kind === "expense" && <section className={styles.paymentReceipt} aria-label="Comprobante de transferencia">
+              <h3>📎 Comprobante de transferencia</h3>
+              <p>Adjunta la captura o PDF de lo que ya pagaste. Al guardar podrás revisar el correo y enviarlo desde <strong>{FINANCE_SENDER}</strong>.</p>
+              <Field label="Subir comprobante de pago"><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>setProofFile(e.target.files?.[0]||null)}/></Field>
+              <p className={styles.hint}>{proofFile?`Seleccionado: ${proofFile.name}`:"Hasta 8 MB. También puedes adjuntarlo en el siguiente paso."}</p>
+            </section>}
             {s.charge!.kind === 'expense' && s.charge!.member_id && <PaymentDestinationDetails key={s.charge!.member_id} memberId={s.charge!.member_id}/>}
             {s.charge!.kind === 'expense' && s.charge!.member_id && <PaymentReceipt key={s.charge!.id} charge={s.charge!} disabled={busy} onBusy={setReceiptBusy}/>}
             <Field label="Dinero efectivamente recibido o pagado">
@@ -1219,7 +1250,7 @@ function FinanceForm({
             Cancelar
           </button>
           <button className={styles.primary} disabled={busy || receiptBusy}>
-            {busy ? "Guardando…" : "Guardar registro"}
+            {busy ? "Guardando…" : s.kind === "payment" && s.charge?.kind === "expense" ? "Guardar pago y continuar" : "Guardar registro"}
           </button>
         </div>
       </form>

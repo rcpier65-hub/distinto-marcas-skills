@@ -4,7 +4,7 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const headers={'Cache-Control':'private, no-store'};
 export async function GET(req:Request) {
-  try {await actor(req);return Response.json(await noticeHistory(new URL(req.url).searchParams.get('before')),{headers});}
+  try {await actor(req);const p=new URL(req.url).searchParams;return Response.json(await noticeHistory(p.get('before'),p.get('charge'),p.get('movement')),{headers});}
   catch(e){return failure(e);}
 }
 export async function POST(req:Request) {
