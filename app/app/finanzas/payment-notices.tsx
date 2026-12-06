@@ -65,7 +65,7 @@ export function PaymentNotices() {
         {file&&preview&&<img className={styles.preview} src={preview} alt="Captura seleccionada para el aviso"/>}
         <label>Correo del destinatario<input name="to" type="email" required autoComplete="email" placeholder="nombre@correo.com" maxLength={180}/></label>
         <label>Asunto<input name="subject" required maxLength={160} defaultValue="Comprobante de pago · Distinto"/></label>
-        <label>Mensaje<textarea name="message" required maxLength={3000} rows={6} defaultValue={defaultMessage}/></label>
+        <label>Mensaje<textarea aria-label="Mensaje" name="message" required maxLength={3000} rows={6} defaultValue={defaultMessage}/></label>
         <button className={styles.primary} type="submit"><Mail size={18}/>{busy?'Preparando…':'Revisar antes de enviar'}</button>
       </fieldset>
     </form>:<div className={styles.review}>
