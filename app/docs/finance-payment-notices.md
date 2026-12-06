@@ -1,5 +1,19 @@
 # Avisos privados de pago
 
+## Correo corporativo · 5 de diciembre de 2026
+
+Producción `e88dffb` (commit `e88dffb4`), sobre `6aa9049` y los registros de activación. Imagen `distinto-agencia:finance-notices-e88dffb`, SHA `06b9ba213d61dc374317a22f0cdbbe0e194a6ec8ced23ddaaa07168eb470eb7d`. Build local y overlay del runtime anterior; compose/app.env y las tres redes conservados. Respaldo `distinto-agencia:before-finance-notices-e88dffb`.
+
+`payment-notice-email.ts` genera HTML compatible con correo mediante tablas y estilos inline, texto alternativo y MIME related. Usa el logo real `public/brand/logo-h-color-tight.png` embebido CID, sin imágenes remotas ni píxeles. PNG/JPEG aparecen dentro del mensaje; WebP se convierte a PNG para visualizarlo, preservando el original. PDF o imagen no decodificable siguen adjuntos. El archivo original siempre se puede descargar. El texto del usuario se escapa; no acepta HTML arbitrario. Fallo de preparación anterior al SMTP permite reintento seguro.
+
+Vista previa privada `GET /api/finanzas/avisos/[id]?vista=1`, con las mismas autorizaciones de Finanzas, no-store, iframe sandbox y CSP sin scripts ni conexiones externas. Se embeben las imágenes solo en la respuesta autenticada, sin enlaces públicos. Esta vista usa el diseño vigente; no reconstruye el HTML histórico de mensajes enviados con una plantilla anterior.
+
+Build/TypeScript/lint y pruebas de validación, MIME, escape, originales intactos, WebP, PDF y transporte simulado aprobados. Chrome móvil/escritorio y API en candidato; panel, preview y bloqueo del equipo revalidados en producción. Scripts `test-payment-notice-email.cjs`, `test-payment-notices.cjs`, `test-payment-notices-live.cjs` y `test-payment-notices-ui.cjs`. Evidencia local en `output/finance-notices-dic05/corporate/` del workspace principal.
+
+Nueva muestra autorizada a `rcpier65@gmail.com`: aviso `7aa2e046-978f-4061-a334-481fa31d877c`, asunto «Pago realizado · PRUEBA de diseño corporativo», aceptado por Google en un solo intento el 5-dic a las 19:32 Lima. Claramente de demostración, sin movimientos/RH modificados. El logo y la captura forman parte del mensaje HTML. La cuenta team no encontró el Message-ID ni el asunto en Enviados; no se accedió al Gmail privado de Pedro para afirmar entrega o lectura.
+
+La imagen del remitente en Gmail es independiente del HTML. No se modificó ni se afirma resuelta: el grupo privado no es un usuario con foto de cuenta, no hay BIMI en el DNS y DMARC está en p=none. Google requiere VMC/CMC y una política DMARC compatible para BIMI (https://knowledge.workspace.google.com/admin/security/set-up-bimi). No se contrataron certificados/licencias ni se cambió DNS o políticas del dominio. Mantener la restricción de Pedro de no añadir pagos.
+
 `/finanzas?seccion=avisos`, botón «Avisos de pago». Pedro y Nayeli (finance_access + permiso efectivo) preparan un correo con imagen/PDF hasta 8 MB, un destinatario, asunto y mensaje. Preparar guarda un borrador inmutable; la revisión incluye descarga y confirmación explícita antes de enviar. Historial paginado privado, con autor, destinatario, mensaje, archivo y estado. No modifica finance_movements, finance_charges ni RH.
 
 API `/api/finanzas/avisos`, `/api/finanzas/avisos/[id]`: sesión activa y autorización financiera, origen validado al escribir, respuestas sin caché. Tabla aditiva privada `finance_payment_notices`, RLS y permisos anon/authenticated revocados. Archivos en bytea, nombre generado y tipo verificado por firma; descarga autenticada, attachment, nosniff y CSP. Ningún enlace público.
