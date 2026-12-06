@@ -9,7 +9,7 @@ const f=JSON.parse(execFileSync('ssh',['-o','BatchMode=yes','root@2.25.198.241',
  if(!process.argv.includes('--read-only')){
   await row.getByRole('button',{name:'Registrar pago',exact:true}).click();const payment=page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Registrar pago realizado',exact:true})});
   await payment.getByLabel('Subir comprobante de pago',{exact:true}).setInputFiles({name:'QA-transferencia.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')});
-  await payment.getByLabel('Dinero efectivamente recibido o pagado',{exact:true}).fill('1');await payment.getByLabel('Cuenta del movimiento',{exact:true}).selectOption(f.proofAccount);
+  await payment.getByLabel('Dinero efectivamente recibido o pagado',{exact:true}).fill('1');await payment.locator('select[name="account_id"]').selectOption(f.proofAccount);
   await payment.getByRole('region',{name:'Comprobante de transferencia'}).screenshot({path:path.join(out,'adjuntar-mobile.png')});
   await payment.getByRole('button',{name:'Guardar pago y continuar',exact:true}).click();await payment.waitFor({state:'hidden'});
   const dialog=page.getByRole('dialog',{name:'Comprobante y correo',exact:true});await dialog.getByText('Seleccionado: QA-transferencia.png',{exact:true}).waitFor();
