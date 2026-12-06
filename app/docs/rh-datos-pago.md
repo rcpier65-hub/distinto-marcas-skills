@@ -1,5 +1,15 @@
 # Datos de pago del equipo en RH
 
+## Acceso directo al registrar un pago · 6 de diciembre de 2026
+
+Producción `d92c943` (commit `d92c9433`), sobre `e88dffb` y documentación posterior. Rama `codex/finanzas-avisos-privados`. El formulario «Registrar pago realizado», abierto desde Gastos y equipo o desde RH, carga automáticamente el perfil privado del miembro vinculado a la obligación de tipo gasto. Muestra banco, titular, moneda, cuenta y CCI, con botones de copia existentes. Los datos se consultan al abrir y pueden refrescarse sin perder el importe escrito. No altera permisos ni envía dinero; los cobros y obligaciones sin miembro no cargan cuentas del equipo.
+
+Por instrucción explícita de Pedro se registraron Interbank y BCP en soles para Ailyn, con los números y CCI proporcionados por él. Perfil previamente vacío, versión 1; auditoría `paymentProfileAdmin` atribuida a Pedro y vinculada a Ailyn, sin números en la auditoría. No se abrió sesión de Ailyn, no se cambió su contraseña y no se registró un pago. Los números permanecen en la tabla privada; no incluirlos en Git ni en documentación. Ambos pagos pendientes existentes ya estaban vinculados correctamente a su miembro.
+
+Build local, TypeScript, lint afectado, validación del modelo y permisos API aprobados. Chrome móvil/escritorio en candidato y producción: abrir pago muestra cuentas, las cuatro copias de cuenta/CCI conservan ceros, refrescar conserva importe, cerrar no genera movimientos. Se abrió el pago real de Ailyn del 6-dic en modo consulta y se cotejaron los cuatro valores con su perfil privado; no se guardó el formulario. Sin sesión de integrantes reales. Evidencia y pruebas de interfaz en `output/ailyn-cuentas-dic06/` del workspace principal, usando números ficticios en capturas.
+
+Imagen `distinto-agencia:payment-accounts-d92c943`; respaldo `distinto-agencia:before-payment-accounts-d92c943`. Compose/app.env y las tres redes conservados. Archivos de publicación en `/docker/distinto-agencia/payment-accounts-d92c943`. Datos y contenedor QA retirados al terminar. Revalidar producción antes del siguiente cambio.
+
 Cada integrante activo registra y edita su Yape, Interbank o BCP desde `/mis-recibos` → «Datos para recibir mi pago». La misma sección está disponible en el aviso obligatorio del RH. Puede guardar una, varias o ninguna opción y elegir la preferida. No se vuelve requisito para subir el RH.
 
 Datos: titular, celular Yape, cuenta bancaria y/o CCI, moneda de la cuenta y opción preferida. Los números son texto para conservar ceros iniciales. Se valida formato, no titularidad ni existencia de la cuenta bancaria. No se solicita clave, PIN ni tarjeta.
