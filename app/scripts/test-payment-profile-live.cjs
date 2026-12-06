@@ -36,10 +36,11 @@ const yape={kind:'yape',holder:'Persona de prueba',phone:'900000001'},bcp={kind:
  const initial=(await pool.query('SELECT (SELECT count(*) FROM finance_movements WHERE created_by=ANY($1::uuid[]))::int AS movements, (SELECT count(*) FROM finance_documents WHERE member_id=ANY($1::uuid[]))::int AS docs',[members])).rows[0];
  assert([401,307].includes((await api(null)).status));assert.equal((await api(inactive)).status,401);assert.equal((await api(staff,undefined,'/api/finanzas')).status,403);
  let r=await api(staff);assert.equal(r.status,200);assert.equal(r.data.version,0);assert.deepEqual(r.data.destinations,[]);assert.match(r.headers.get('cache-control'),/no-store/);
- const input={version:0,destinations:[yape,bcp,interbank],preferred:'bcp'};
+ const input={version:0,email:'qa-receipts@example.com',destinations:[yape,bcp,interbank],preferred:'bcp'};
  assert.equal((await api(staff,input,undefined,'https://invalid.example')).status,403);
  assert.equal((await api(staff,{...input,memberId:other.id})).status,400);
- r=await api(staff,input);assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.version,1);assert.deepEqual(r.data.destinations,input.destinations);
+ r=await api(staff,input);assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.version,1);assert.deepEqual(r.data.destinations,input.destinations);assert.equal(r.data.email,input.email);
+ assert.equal((await api(staff,{...input,version:1,email:'incorrecto'})).status,400);
  assert.equal((await api(other,undefined,'/api/finanzas/datos-pago?memberId='+staff.id)).status,403);
  assert.equal((await api(other,{...input,version:1},'/api/finanzas/datos-pago?memberId='+staff.id)).status,403);
  assert.equal((await api(admin,{...input,version:1},'/api/finanzas/datos-pago?memberId='+staff.id)).status,403);
@@ -48,13 +49,14 @@ const yape={kind:'yape',holder:'Persona de prueba',phone:'900000001'},bcp={kind:
  assert.equal((await api(staff,{...input,version:1,destinations:[{...yape,phone:'123'}],preferred:'yape'})).status,400);
  assert.equal((await api(staff)).data.version,1);
  const both=await Promise.all([api(staff,{...input,version:1,preferred:'yape'}),api(staff,{...input,version:1,preferred:'interbank'})]);assert.deepEqual(both.map(r=>r.status).sort(),[200,409]);
- r=await api(staff,{version:2,destinations:[],preferred:null});assert.equal(r.status,200);assert.equal(r.data.version,3);assert.equal(r.data.destinations.length,0);
+ r=await api(staff,{version:2,destinations:[],preferred:null});assert.equal(r.status,200);assert.equal(r.data.version,3);assert.equal(r.data.destinations.length,0);assert.equal(r.data.email,input.email,'Un cliente antiguo sin campo email conserva el correo');
  r=await api(staff,{version:3,destinations:[{...yape,phone:'+51 900 000 001'},bcp,interbank],preferred:'yape'});assert.equal(r.status,200);assert.equal(r.data.version,4);assert.equal(r.data.destinations[0].phone,yape.phone);
  const anon=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,{auth:{persistSession:false}});
  assert((await anon.from('finance_member_payment_profiles').select('*')).error);
  const signed=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,{global:{headers:{Authorization:'Bearer '+await staff.token()}},auth:{persistSession:false}});
  assert((await signed.from('finance_member_payment_profiles').select('*')).error);
- const audit=(await pool.query('SELECT detail FROM finance_audit WHERE member_id=$1',[staff.id])).rows;assert.equal(audit.length,4);for(const r of audit){assert(!JSON.stringify(r).includes(yape.phone));assert(!JSON.stringify(r).includes(bcp.account));}
+ const audit=(await pool.query('SELECT detail FROM finance_audit WHERE member_id=$1',[staff.id])).rows;assert.equal(audit.length,4);for(const r of audit){assert(!JSON.stringify(r).includes(yape.phone));assert(!JSON.stringify(r).includes(bcp.account));assert(!JSON.stringify(r).includes(input.email));}
+ assert.equal((await service.auth.admin.getUserById(users[1])).data.user.email.endsWith('-equipo@example.com'),true,'El correo de acceso no cambia');
  const current=(await pool.query('SELECT (SELECT count(*) FROM finance_movements WHERE created_by=ANY($1::uuid[]))::int AS movements, (SELECT count(*) FROM finance_documents WHERE member_id=ANY($1::uuid[]))::int AS docs',[members])).rows[0];assert.deepEqual(current,initial);
  const html=await(await fetch(base+'/mis-recibos',{headers:{cookie:staff.cookie()}})).text();assert(html.includes('Datos para recibir mi pago'));assert(html.includes('Subir RH'));assert(!html.includes(bcp.account));
  console.log('PASS API: guardar/leer/borrar, versión concurrente, preferencias, formatos, acceso individual/administrativo, CSRF, RLS, auditoría sin números y RH/movimientos sin alteraciones.');

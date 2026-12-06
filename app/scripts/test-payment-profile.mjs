@@ -5,6 +5,8 @@ const bcp={kind:'bcp',holder:'Persona QA',account:'001-23456789012',cci:'002 123
 const bank={...bcp,kind:'interbank',account:'0012345678901',cci:'',currency:'USD'};
 const profile={version:0,destinations:[yape,bcp,bank],preferred:'yape'};
 const parsed=schema.parse(profile);assert.equal(parsed.destinations[0].phone,'987654321');assert.equal(parsed.destinations[0].holder,'Persona QA');assert.equal(parsed.destinations[1].account,'00123456789012');assert.equal(parsed.destinations[1].cci.length,20);
+assert.equal(schema.parse({...profile,email:'  Persona@EXAMPLE.com  '}).email,'persona@example.com');
+for(const email of ['', 'sin-correo', 'a@example.com,b@example.com', 'a@example.com\r\nBcc: b@example.com'])assert(!schema.safeParse({...profile,email}).success);
 assert(schema.safeParse({version:1,destinations:[],preferred:null}).success);
 assert(schema.safeParse({...profile,destinations:[{...bank,account:'',cci:'00312345678901234567'}],preferred:'interbank'}).success);
 for(const invalid of [

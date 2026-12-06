@@ -14,6 +14,8 @@ const destination = z.discriminatedUnion('kind', [
 ]);
 export const paymentProfileInput = z.object({
   version:z.number().int().min(0),
+  // Older clients may omit this field. The server then preserves the saved address.
+  email:z.string().trim().toLowerCase().max(180).email('Escribe un correo válido para recibir tus comprobantes').optional(),
   destinations:z.array(destination).max(3),
   preferred:z.enum(paymentKinds).nullable(),
 }).strict().superRefine((v,ctx) => {
@@ -25,4 +27,4 @@ export const paymentProfileInput = z.object({
 });
 export type PaymentDestination = z.infer<typeof destination>;
 export type PaymentProfileInput = z.infer<typeof paymentProfileInput>;
-export type PaymentProfile = PaymentProfileInput & {memberId:string; name:string; updatedAt:string|null};
+export type PaymentProfile = PaymentProfileInput & {email:string; memberId:string; name:string; updatedAt:string|null};

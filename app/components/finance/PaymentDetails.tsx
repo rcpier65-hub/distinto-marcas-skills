@@ -25,6 +25,7 @@ function CopyValue({label,value}:{label:string;value:string}) {
 }
 function ProfileView({data}:{data:PaymentProfile}) {
   return <>
+    {data.email?<div className={styles.card}><CopyValue label="Correo para comprobantes" value={data.email}/></div>:<p className={styles.explanation}>Falta registrar el correo donde recibirás los comprobantes de pago.</p>}
     {!data.destinations.length?<p>No hay datos de pago registrados todavía.</p>:<div className={styles.cards}>{data.destinations.map(d=><article className={styles.card} key={d.kind}>
       <header><strong>{paymentNames[d.kind]}</strong>{data.preferred===d.kind&&<span>Preferida</span>}</header>
       <p>Titular: <b>{d.holder}</b></p>
@@ -36,7 +37,7 @@ function ProfileView({data}:{data:PaymentProfile}) {
 export function PaymentDetailsPanel() {
   const p=useProfile(),[editing,setEditing]=useState(false),[success,setSuccess]=useState(false);
   return <section className={styles.section} aria-labelledby="payment-details-title">
-    <header className={styles.heading}><div><h2 id="payment-details-title"><Wallet size={21}/> Datos para recibir mi pago</h2><p>Registra tu Yape, Interbank o BCP. Solo tú, Pedro y Nayeli pueden ver estos datos.</p></div>
+    <header className={styles.heading}><div><h2 id="payment-details-title"><Wallet size={21}/> Datos para recibir mi pago</h2><p>Actualiza tus cuentas y el correo para recibir tus comprobantes. Solo tú, Pedro y Nayeli pueden ver estos datos.</p></div>
       <button type="button" className={styles.primary} disabled={!p.data||p.busy} onClick={()=>{setEditing(true);setSuccess(false);}}>{p.data?.destinations.length?'Editar datos':'Agregar datos de pago'}</button>
     </header>
     {p.busy&&<p role="status">Cargando datos de pago…</p>}{p.error&&<p className={styles.error} role="alert">{p.error}</p>}
@@ -74,14 +75,14 @@ type Draft={enabled:boolean;holder:string;phone:string;account:string;cci:string
 function ProfileForm({profile,onClose,onSaved}:{profile:PaymentProfile;onClose:()=>void;onSaved:(data:PaymentProfile)=>void}) {
   const dialog=useRef<HTMLDialogElement>(null),pending=useRef(false);
   const [draft,setDraft]=useState<Record<PaymentKind,Draft>>(()=>Object.fromEntries(paymentKinds.map(kind=>{const d=profile.destinations.find(d=>d.kind===kind);return [kind,{enabled:!!d,holder:d?.holder??profile.name,phone:d?.kind==='yape'?d.phone:'',account:d&&d.kind!=='yape'?d.account:'',cci:d&&d.kind!=='yape'?d.cci:'',currency:d&&d.kind!=='yape'?d.currency:'PEN'}];})) as Record<PaymentKind,Draft>);
-  const [preferred,setPreferred]=useState<PaymentKind|null>(profile.preferred),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [preferred,setPreferred]=useState<PaymentKind|null>(profile.preferred),[email,setEmail]=useState(profile.email??''),[busy,setBusy]=useState(false),[error,setError]=useState('');
   useEffect(()=>{const d=dialog.current;d?.showModal();return()=>d?.close();},[]);
   function change(kind:PaymentKind,patch:Partial<Draft>){setDraft(s=>({...s,[kind]:{...s[kind],...patch}}));}
   function enable(kind:PaymentKind,value:boolean){change(kind,{enabled:value});if(value&&!preferred)setPreferred(kind);if(!value&&preferred===kind)setPreferred(paymentKinds.find(k=>k!==kind&&draft[k].enabled)??null);}
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();if(pending.current)return;setError('');
     const destinations:PaymentDestination[]=paymentKinds.filter(k=>draft[k].enabled).map(kind=>{const d=draft[kind];return kind==='yape'?{kind,holder:d.holder,phone:d.phone}:{kind,holder:d.holder,account:d.account,cci:d.cci,currency:d.currency};});
-    const parsed=paymentProfileInput.safeParse({version:profile.version,destinations,preferred});
+    const parsed=paymentProfileInput.safeParse({version:profile.version,email,destinations,preferred});
     if(!parsed.success){setError(parsed.error.issues[0].message);return;}
     pending.current=true;setBusy(true);
     try{const r=await fetch('/api/finanzas/datos-pago',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(parsed.data)});const j=await r.json();if(!r.ok)throw Error(j.error||'No se pudieron guardar los datos');onSaved(j);}
@@ -92,6 +93,10 @@ function ProfileForm({profile,onClose,onSaved}:{profile:PaymentProfile;onClose:(
     <header className={styles.heading}><h2 id="payment-edit-title">Mis datos de pago</h2><button type="button" disabled={busy} aria-label="Cerrar formulario de pago" onClick={onClose}>✕</button></header>
     <p>Activa únicamente las opciones que uses. Puedes guardar una o varias.</p>
     <form className={styles.form} onSubmit={submit}><fieldset disabled={busy} className={styles.formBody}>
+      <section className={styles.method}>
+        <label>Correo para recibir comprobantes<input type="email" required value={email} maxLength={180} autoComplete="email" placeholder="tucorreo@ejemplo.com" onChange={e=>setEmail(e.target.value)}/></label>
+        <p className={styles.explanation}>Administración usará este correo para enviarte el comprobante del pago. No cambia tu correo de acceso a la app.</p>
+      </section>
       {paymentKinds.map(kind=>{const d=draft[kind];return <section className={styles.method} key={kind}>
         <label className={styles.toggle}><input type="checkbox" checked={d.enabled} onChange={e=>enable(kind,e.target.checked)}/> Registrar {paymentNames[kind]}</label>
         {d.enabled&&<div className={styles.inputs}>
