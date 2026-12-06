@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),path=require('node:path');
 function compiled(file,deps={}){const source=ts.transpileModule(fs.readFileSync(path.join(__dirname,'../lib/finanzas',file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;const m={exports:{}};vm.runInNewContext('(function(require,module,exports,process,Buffer,File){'+source+'})',{console})(name=>name in deps?deps[name]:require(name),m,m.exports,process,Buffer,File);return m.exports;}
 const model=compiled('payment-notice-model.ts');
+const email=compiled('payment-notice-email.ts',{'server-only':{},'./payment-notice-model':model});
 assert.equal(model.noticeInput.parse({to:' TEST@example.com ',subject:'Pago',message:'Prueba'}).to,'test@example.com');
 for(const x of [{to:'a@b.com,b@b.com'},{subject:'Pago\r\nBcc: a@b.com'},{from:'team@distintostudio.com'},{to:'x'},{message:''}])assert(!model.noticeInput.safeParse({to:'test@example.com',subject:'Pago',message:'Prueba',...x}).success);
 assert.equal(model.noticeMime(Buffer.from('<svg>test</svg>')),null);
@@ -20,7 +21,7 @@ const pool={async query(sql,args){
  if(sql.startsWith('SELECT '))return{rows:[{...row}]};
  throw Error('Unexpected query');
 }};
-const api=compiled('payment-notice-server.ts',{'server-only':{},'./payment-notice-model':model,'./server':{FinanceError:class FinanceError extends Error{constructor(m,s){super(m);this.status=s;}}},'@/lib/estrategia/db':{strategyDB:()=>pool},nodemailer:{createTransport(o){options=o;return{async sendMail(m){sends++;mail=m;await new Promise(r=>setTimeout(r,5));if(smtpError)throw smtpError;return{accepted:[row.recipient]};},close(){}};}}});
+const api=compiled('payment-notice-server.ts',{'server-only':{},'./payment-notice-model':model,'./payment-notice-email':email,'./server':{FinanceError:class FinanceError extends Error{constructor(m,s){super(m);this.status=s;}}},'@/lib/estrategia/db':{strategyDB:()=>pool},nodemailer:{createTransport(o){options=o;return{async sendMail(m){sends++;mail=m;await new Promise(r=>setTimeout(r,5));if(smtpError)throw smtpError;return{accepted:[row.recipient]};},close(){}};}}});
 (async()=>{
  reset();delete process.env.FINANCE_MAIL_RELAY_ENABLED;
  await assert.rejects(api.sendNotice(id,id),/pendiente/);assert.equal(sends,0);assert.equal(row.attempts,0);

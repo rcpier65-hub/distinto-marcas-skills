@@ -22,6 +22,9 @@ const fixture=JSON.parse(execFileSync('ssh',['-o','BatchMode=yes','root@2.25.198
   await panel.screenshot({path:path.join(out,'formulario-mobile.png')});
   await panel.getByRole('button',{name:'Revisar antes de enviar',exact:true}).click();
   await panel.getByRole('heading',{name:'Por enviar',exact:true}).waitFor();
+  const email=panel.frameLocator('iframe[title="Vista previa del correo de Finanzas"]');
+  await email.getByRole('heading',{name:'Confirmación de pago'}).waitFor();
+  assert.equal(await email.locator('img').count(),2);
   await panel.getByLabel('Revisé el destinatario',{exact:false}).check();
   assert(await panel.getByRole('button',{name:'Enviar comprobante',exact:true}).isDisabled());
   await panel.screenshot({path:path.join(out,'revision-mobile.png')});

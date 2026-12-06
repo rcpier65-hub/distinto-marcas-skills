@@ -46,6 +46,8 @@ function form(type='pdf'){const f=new FormData();f.set('to','qa-notice@example.c
   assert.equal(pair[0].data.status,'draft');assert.equal(pair[0].data.filename,'comprobante.pdf');
   assert.equal((await api(staff,undefined,'/api/finanzas/avisos/'+id)).status,403);
   assert.equal((await api(staff,undefined,'/api/finanzas/avisos/'+id+'?archivo=1')).status,403);
+  assert.equal((await api(staff,undefined,'/api/finanzas/avisos/'+id+'?vista=1')).status,403);
+  r=await api(other,undefined,'/api/finanzas/avisos/'+id+'?vista=1');assert.equal(r.status,200);assert.match(r.headers.get('content-security-policy'),/sandbox/);assert.match(r.headers.get('cache-control'),/no-store/);assert.match(Buffer.from(r.data).toString(),/data:image\/png;base64/);assert.match(Buffer.from(r.data).toString(),/Documento PDF/);
   r=await api(other,undefined,'/api/finanzas/avisos/'+id+'?archivo=1');assert.equal(r.status,200);assert.equal(Buffer.from(r.data).toString(),'%PDF-1.7\n'+run);assert.match(r.headers.get('content-disposition'),/attachment/);assert.match(r.headers.get('cache-control'),/no-store/);
   assert.equal((await api(admin,{confirmed:false},'/api/finanzas/avisos/'+id)).status,400);
   assert.equal((await api(admin,{confirmed:true},'/api/finanzas/avisos/'+id)).status,503);

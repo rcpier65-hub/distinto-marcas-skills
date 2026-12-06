@@ -72,7 +72,7 @@ export function PaymentNotices() {
       <button disabled={busy} onClick={()=>{setSelected(null);setFile(null);setPreview('');setNotice('');setError('');}}><ArrowLeft size={16}/> Preparar otro aviso</button>
       <h3>{noticeStatusLabels[selected.status]}</h3>
       <dl><dt>De</dt><dd>Finanzas · {FINANCE_SENDER}</dd><dt>Para</dt><dd><strong>{selected.recipient}</strong></dd><dt>Asunto</dt><dd>{selected.subject}</dd></dl>
-      <p className={styles.message}>{selected.message}</p>
+      <details className={styles.emailPreview} open={canSend || undefined}><summary>Vista previa del correo corporativo</summary><p className={styles.hint}>Diseño del mensaje. La foto del remitente depende del servicio de correo.</p><iframe title="Vista previa del correo de Finanzas" src={'/api/finanzas/avisos/'+selected.id+'?vista=1'} sandbox="" referrerPolicy="no-referrer" loading="lazy"/></details>
       <a className={styles.attachment} href={'/api/finanzas/avisos/'+selected.id+'?archivo=1'}><Paperclip size={17}/> Ver / descargar comprobante · {Math.ceil(selected.size_bytes/1024)} KB</a>
       <p className={styles.hint}>Este aviso no registra una salida de dinero ni cambia el estado del RH. Registra el pago en Gastos y equipo.</p>
       {selected.status==='uncertain'&&<p className={styles.pending}>No pudimos confirmar si Google recibió el correo. Comprueba la recepción antes de preparar otro aviso.</p>}

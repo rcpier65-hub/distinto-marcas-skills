@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import nodemailer from 'nodemailer';
+import { paymentNoticeEmail } from './payment-notice-email';
 import { z } from 'zod';
 import { strategyDB as db, transaction } from '@/lib/estrategia/db';
 import { FinanceError } from './server';
@@ -61,15 +62,17 @@ export async function sendNotice(id: string, memberId: string) {
     disableFileAccess:true,disableUrlAccess:true,
   });
   let status: 'sent' | 'failed' | 'uncertain' = 'uncertain';
+  let deliveryStarted = false;
   try {
+    const content = await paymentNoticeEmail(row);
+    deliveryStarted = true;
     const result = await transport.sendMail({
       from:{name:'Finanzas · Distinto',address:FINANCE_SENDER},replyTo:FINANCE_SENDER,
       envelope:{from:FINANCE_SENDER,to:[row.recipient]},to:row.recipient,
-      subject:row.subject,text:row.message,messageId,
-      attachments:[{filename:row.filename,content:row.file_data,contentType:row.mime_type}],
+      subject:row.subject,messageId,...content,
     });
     status = result.accepted.length===1 ? 'sent' : 'failed';
-  } catch(e) { status=noticeSendFailure(e); }
+  } catch(e) { status=deliveryStarted ? noticeSendFailure(e) : 'failed'; }
   finally { transport.close(); }
   // A DB failure here leaves 'sending'; it becomes 'uncertain', never auto-retried.
   await db().query(`UPDATE finance_payment_notices SET status=$2,updated_at=now(),sent_at=CASE WHEN $2='sent' THEN now() ELSE NULL END,message_id=$3 WHERE id=$1`,[id,status,messageId]);
