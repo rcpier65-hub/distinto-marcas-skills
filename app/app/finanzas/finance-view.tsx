@@ -27,6 +27,7 @@ import {
 } from "@/lib/finanzas/model";
 import { DocumentsPanel } from "./documents-panel";
 import { PaymentNotices } from "./payment-notices";
+import { PaymentDestinationDetails } from "@/components/finance/PaymentDetails";
 import { QuickEntry } from "./quick-entry";
 import { AccountBalances } from "./account-balances";
 import { FinanceDashboard } from "./finance-dashboard";
@@ -1082,6 +1083,7 @@ function FinanceForm({
               Saldo pendiente: {amount(remaining(s.charge!), chosenCurrency)}.
               Registra el pago realizado, aunque sea parcial.
             </p>
+            {s.charge!.kind === 'expense' && s.charge!.member_id && <PaymentDestinationDetails key={s.charge!.member_id} memberId={s.charge!.member_id}/>}
             <Field label="Dinero efectivamente recibido o pagado">
               <input
                 name="amount"

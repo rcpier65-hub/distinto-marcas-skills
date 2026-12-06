@@ -50,12 +50,22 @@ export function PaymentDetailsButton({memberId,name}:{memberId:string;name:strin
   const [open,setOpen]=useState(false);
   return <><button type="button" onClick={()=>setOpen(true)}>Datos para pagar</button>{open&&<MemberProfileDialog memberId={memberId} name={name} onClose={()=>setOpen(false)}/>}</>;
 }
+export function PaymentDestinationDetails({memberId}:{memberId:string}) {
+  const p=useProfile(memberId);
+  return <section className={styles.section} aria-label="Cuentas de destino del pago">
+    <header className={styles.heading}><h2><Wallet size={20}/> Cuentas para pagar{p.data?' a '+p.data.name:''}</h2></header>
+    <p className={styles.explanation}>Copia la cuenta o el CCI para hacer la transferencia. Comprueba el titular y la moneda en tu banco antes de enviarla.</p>
+    {p.busy&&<p role="status">Cargando cuentas…</p>}{p.error&&<p className={styles.error} role="alert">{p.error}</p>}
+    {p.data&&!p.busy&&!p.error&&<ProfileView data={p.data}/>}
+    <button type="button" className={styles.refresh} disabled={p.busy} onClick={p.refresh}>Actualizar cuentas</button>
+  </section>;
+}
 function MemberProfileDialog({memberId,name,onClose}:{memberId:string;name:string;onClose:()=>void}) {
   const p=useProfile(memberId),dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const d=dialog.current;d?.showModal();return()=>d?.close();},[]);
   return <dialog ref={dialog} className={styles.dialog} onCancel={onClose} aria-label={'Datos para pagar a '+name}>
     <header className={styles.heading}><h2>Datos para pagar a {name}</h2><button type="button" aria-label="Cerrar datos de pago" onClick={onClose}>✕</button></header>
-    <p>Datos actuales registrados por el integrante. Revisa el titular y la moneda antes de realizar el abono.</p>
+    <p>Datos de pago actuales del integrante. Revisa el titular y la moneda antes de realizar el abono.</p>
     {p.busy&&<p role="status">Cargando…</p>}{p.error&&<p className={styles.error} role="alert">{p.error}</p>}{p.data&&<ProfileView data={p.data}/>}
     <button type="button" disabled={p.busy} onClick={p.refresh}>Actualizar datos</button>
   </dialog>;
