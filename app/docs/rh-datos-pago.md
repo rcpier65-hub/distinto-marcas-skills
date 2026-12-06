@@ -1,5 +1,17 @@
 # Datos de pago del equipo en RH
 
+## Correo para comprobantes y verificación de edición · 6 de diciembre de 2026
+
+Producción `6594fcd` (commit `6594fcdd`), sobre `d92c943`. Campo privado «Correo para recibir comprobantes» en el formulario de datos de pago, obligatorio al guardar desde la interfaz nueva. Visible y copiable por su titular y Finanzas junto con las cuentas, incluido el formulario de pago. Se mantiene independiente del correo de autenticación: no cambia usuarios, contraseñas ni direcciones de acceso. No se inventaron ni precargaron correos del equipo y no se enviaron mensajes.
+
+Migración aditiva aplicada `20261206150000_rh_correo_pago.sql`: columna nullable `payment_email` en `finance_member_payment_profiles`, con RLS y permisos existentes. Validación de email único, trim/minúsculas/límite 180; direcciones inválidas rechazadas. Clientes antiguos que omitan email conservan el existente, con el mismo bloqueo y versión transaccional. Auditoría registra si se proporcionó el campo, sin almacenar el correo en el detalle. RH sigue accesible aunque aún falte completar el contacto; el bloqueo de RH se rige exclusivamente por la política existente.
+
+Build local, TypeScript, lint y modelo aprobados. API verifica permisos, correo inválido, concurrencia, conservación de correo con cliente antiguo y correo de login intacto. Chrome móvil/escritorio: edición de cuenta BCP, CCI, Yape y correo, campo requerido, validación sin pérdida, recarga, cancelar y subida RH. Producción: guardar/recargar correo de usuario QA, cuentas intactas y lectura administrativa autorizada. Evidencia y prueba extendida en `output/rh-correo-dic06/` del workspace. Datos, RH y contenedor QA retirados al finalizar; sin sesiones de integrantes reales.
+
+Políticas actuales verificadas en la BD: Ailyn día 6, Lorena y Pieer día 17, Erick cada sábado. El límite es el último día anterior que cae de lunes a viernes; el cálculo no incluye calendario de feriados. Desde ese día el RH faltante exige carga para continuar. Recibido/Revisado/Requiere corrección son estados documentales; Pendiente/Pago parcial/Pagado dependen de los abonos vinculados. El anuncio solicitado se entrega como texto en el chat, no se publicó ni envió al equipo.
+
+Imagen `distinto-agencia:rh-correo-6594fcd`; respaldo `distinto-agencia:before-rh-correo-6594fcd`. Build local, compose/app.env y redes conservados; publicación y fuente en `/docker/distinto-agencia/rh-correo-6594fcd`. Revalidar `/api/version` antes de editar o publicar.
+
 ## Acceso directo al registrar un pago · 6 de diciembre de 2026
 
 Producción `d92c943` (commit `d92c9433`), sobre `e88dffb` y documentación posterior. Rama `codex/finanzas-avisos-privados`. El formulario «Registrar pago realizado», abierto desde Gastos y equipo o desde RH, carga automáticamente el perfil privado del miembro vinculado a la obligación de tipo gasto. Muestra banco, titular, moneda, cuenta y CCI, con botones de copia existentes. Los datos se consultan al abrir y pueden refrescarse sin perder el importe escrito. No altera permisos ni envía dinero; los cobros y obligaciones sin miembro no cargan cuentas del equipo.
