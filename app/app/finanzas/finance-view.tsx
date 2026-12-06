@@ -28,6 +28,7 @@ import {
 import { DocumentsPanel } from "./documents-panel";
 import { PaymentNotices } from "./payment-notices";
 import { PaymentDestinationDetails } from "@/components/finance/PaymentDetails";
+import { PaymentReceipt } from "./payment-receipt";
 import { QuickEntry } from "./quick-entry";
 import { AccountBalances } from "./account-balances";
 import { FinanceDashboard } from "./finance-dashboard";
@@ -687,6 +688,7 @@ function FinanceForm({
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
     [busy, setBusy] = useState(false),
+    [receiptBusy, setReceiptBusy] = useState(false),
     [error, setError] = useState(""),
     [paid, setPaid] = useState(true),
     [frequency, setFrequency] = useState("monthly"),
@@ -711,7 +713,7 @@ function FinanceForm({
   const hasInfo = ["expense", "charge", "rule"].includes(s.kind);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || receiptBusy) return;
     setBusy(true);
     setError("");
     const f = new FormData(e.currentTarget),
@@ -844,7 +846,7 @@ function FinanceForm({
       className={styles.dialog}
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) onClose();
+        if (!busy && !receiptBusy) onClose();
       }}
     >
       <form onSubmit={submit}>
@@ -853,7 +855,7 @@ function FinanceForm({
           <button
             type="button"
             onClick={onClose}
-            disabled={busy}
+            disabled={busy || receiptBusy}
             aria-label="Cerrar formulario"
           >
             ✕
@@ -1084,6 +1086,7 @@ function FinanceForm({
               Registra el pago realizado, aunque sea parcial.
             </p>
             {s.charge!.kind === 'expense' && s.charge!.member_id && <PaymentDestinationDetails key={s.charge!.member_id} memberId={s.charge!.member_id}/>}
+            {s.charge!.kind === 'expense' && s.charge!.member_id && <PaymentReceipt key={s.charge!.id} charge={s.charge!} disabled={busy} onBusy={setReceiptBusy}/>}
             <Field label="Dinero efectivamente recibido o pagado">
               <input
                 name="amount"
@@ -1212,10 +1215,10 @@ function FinanceForm({
           </Field>
         )}
         <div className={styles.dialogFooter}>
-          <button type="button" onClick={onClose} disabled={busy}>
+          <button type="button" onClick={onClose} disabled={busy || receiptBusy}>
             Cancelar
           </button>
-          <button className={styles.primary} disabled={busy}>
+          <button className={styles.primary} disabled={busy || receiptBusy}>
             {busy ? "Guardando…" : "Guardar registro"}
           </button>
         </div>

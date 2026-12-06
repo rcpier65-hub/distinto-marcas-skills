@@ -144,11 +144,11 @@ export async function generate(month: string) {
 }
 // This projection deliberately omits bank accounts, balances and private notes.
 const paymentHistorySql = `COALESCE((SELECT jsonb_agg(jsonb_build_object('id',m.id,'date',m.date::text,'amount',m.amount,'credit',m.credit) ORDER BY m.date,m.created_at) FROM finance_movements m WHERE m.charge_id=c.id AND m.void_reason IS NULL),'[]'::jsonb)`;
-export async function documents(member: { id: string; manager: boolean }): Promise<Receipt[]> {
+export async function documents(member: { id: string; manager: boolean }, paymentId?: string): Promise<Receipt[]> {
   const rows = (
     await db().query(
-      `SELECT d.id,d.kind,d.payroll_due::text,d.charge_id,c.title AS charge_title,d.member_id,t.nombre AS member_name,d.filename,d.number,to_char(d.period,'YYYY-MM') AS period,d.gross,d.withholding,d.currency,d.status,d.review_note,d.created_at,c.base+c.tax AS payment_total,c.state AS payment_state,c.prior_credit,${paymentHistorySql} AS payment_history FROM finance_documents d JOIN team_members t ON t.id=d.member_id LEFT JOIN finance_charges c ON c.id=d.charge_id AND c.currency=d.currency AND (d.kind<>'rh' OR (c.member_id=d.member_id AND c.kind='expense' AND c.base+c.tax=d.gross)) WHERE ($1::boolean OR d.member_id=$2) ORDER BY d.created_at DESC LIMIT 500`,
-      [member.manager, member.id],
+      `SELECT d.id,d.kind,d.payroll_due::text,d.charge_id,c.title AS charge_title,d.member_id,t.nombre AS member_name,d.filename,d.number,to_char(d.period,'YYYY-MM') AS period,d.gross,d.withholding,d.currency,d.status,d.review_note,d.created_at,c.base+c.tax AS payment_total,c.state AS payment_state,c.prior_credit,${paymentHistorySql} AS payment_history FROM finance_documents d JOIN team_members t ON t.id=d.member_id LEFT JOIN finance_charges c ON c.id=d.charge_id AND c.currency=d.currency AND (d.kind<>'rh' OR (c.member_id=d.member_id AND c.kind='expense' AND c.base+c.tax=d.gross)) WHERE ($1::boolean OR d.member_id=$2) AND ($3::uuid IS NULL OR (d.kind='rh' AND (d.charge_id=$3 OR (d.charge_id IS NULL AND d.status<>'rejected' AND EXISTS(SELECT 1 FROM finance_charges target WHERE target.id=$3 AND target.member_id=d.member_id AND target.kind='expense' AND target.currency=d.currency AND target.base+target.tax=d.gross AND (d.payroll_due IS NULL OR d.payroll_due=target.due)))))) ORDER BY d.created_at DESC LIMIT 500`,
+      [member.manager, member.id, paymentId ?? null],
     )
   ).rows;
   return rows.map(({payment_total, payment_state, prior_credit, payment_history, ...r}) => ({...r, payment: receiptPayment(payment_total, payment_state, prior_credit ?? 0, payment_history)}) as Receipt);

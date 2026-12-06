@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { actor, documents, memberPayments, failure, FinanceError } from "@/lib/finanzas/server";
-import { transaction } from "@/lib/estrategia/db";
+import { strategyDB, transaction } from "@/lib/estrategia/db";
 import { money, currency, monthSchema } from "@/lib/finanzas/model";
 import { receiptRequirement } from '@/lib/finanzas/rh-requirement';
 export const runtime = "nodejs";
@@ -10,6 +10,13 @@ export async function GET(req: Request) {
   try {
     const a = await actor(req, true);
     const params = new URL(req.url).searchParams;
+    if (params.has('payment')) {
+      if (!a.manager) throw new FinanceError('Sin acceso', 403);
+      const id = z.string().uuid().parse(params.get('payment'));
+      const charge = (await strategyDB().query("SELECT member_id FROM finance_charges WHERE id=$1 AND kind='expense' AND member_id IS NOT NULL AND state<>'void'", [id])).rows[0];
+      if (!charge) throw new FinanceError('Pago del equipo no encontrado', 404);
+      return Response.json(await documents({id: charge.member_id, manager: false}, id), {headers: {'Cache-Control': 'private, no-store'}});
+    }
     const member = params.get('mine') === '1' || params.get('summary') === '1' ? {...a,manager:false} : a;
     const docs = await documents(member);
     return Response.json(params.get('summary') === '1'
@@ -68,10 +75,22 @@ export async function POST(req: Request) {
     let chargeId = f.get("charge_id")
       ? z.string().uuid().parse(f.get("charge_id"))
       : null;
+    const forPayment = f.get('for_charge_id') ? z.string().uuid().parse(f.get('for_charge_id')) : null;
+    if (forPayment && (!a.manager || kind !== 'rh')) throw new FinanceError('Solo Finanzas puede adjuntar el RH de un integrante', 403);
+    if (forPayment && ((chargeId && chargeId !== forPayment) || f.get('payroll_due')))
+      throw new FinanceError('Selecciona un único pago para este RH');
     const hash = createHash("sha256").update(bytes).digest("hex");
     const r = await transaction(async (db) => {
       let payrollDue: string | null = null;
-      if (kind === 'rh') {
+      let memberId = a.id;
+      if (forPayment) {
+        // Resolve the owner from the selected obligation, never from a client-supplied member ID.
+        const target = (await db.query("SELECT member_id FROM finance_charges WHERE id=$1 AND kind='expense' AND member_id IS NOT NULL AND state<>'void'", [forPayment])).rows[0];
+        if (!target) throw new FinanceError('Pago del equipo no encontrado', 404);
+        memberId = target.member_id;
+        chargeId = forPayment;
+        await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", ['rh-upload:' + memberId]);
+      } else if (kind === 'rh') {
         await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", ['rh-upload:' + a.id]);
         const requirement = await receiptRequirement(a.id, db);
         const requestedDue = f.get('payroll_due');
@@ -91,15 +110,15 @@ export async function POST(req: Request) {
       }
       if (chargeId) {
         const linked = (await db.query("SELECT * FROM finance_charges WHERE id=$1 FOR UPDATE", [chargeId])).rows[0];
-        if (!linked || linked.state === 'void' || linked.currency !== cur || (kind === 'rh' && (linked.member_id !== a.id || linked.kind !== 'expense' || linked.base + linked.tax !== gross)))
-          throw new FinanceError("El pago debe ser tuyo, de la misma moneda e importe bruto", 403);
+        if (!linked || linked.state === 'void' || linked.currency !== cur || (kind === 'rh' && (linked.member_id !== memberId || linked.kind !== 'expense' || linked.base + linked.tax !== gross)))
+          throw new FinanceError("El RH debe corresponder al integrante, moneda e importe bruto del pago", 403);
         if (kind === 'rh' && (await db.query("SELECT id FROM finance_documents WHERE charge_id=$1 AND kind='rh' AND status<>'rejected'", [chargeId])).rowCount)
           throw new FinanceError("Este pago ya tiene un RH. Revisa tu historial antes de repetirlo", 409);
       }
-      return db.query(
+      const inserted = await db.query(
       `INSERT INTO finance_documents(member_id,kind,number,period,gross,withholding,currency,filename,mime,bytes,hash,charge_id,payroll_due) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
       [
-        a.id,
+        memberId,
         kind,
         number,
         period + "-01",
@@ -114,6 +133,8 @@ export async function POST(req: Request) {
         payrollDue,
       ],
       );
+      if (forPayment) await db.query("INSERT INTO finance_audit(member_id,action,record_id,detail) VALUES($1,'uploadReceiptForMember',$2,$3)", [a.id, inserted.rows[0].id, JSON.stringify({targetMemberId: memberId, chargeId})]);
+      return inserted;
     });
     return Response.json(
       { ok: true, id: r.rows[0].id },
