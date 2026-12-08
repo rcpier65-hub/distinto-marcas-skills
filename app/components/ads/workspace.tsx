@@ -441,7 +441,7 @@ function BrandWorkspace({ slug }: { slug: string }) {
                             ? `${w.integrations.clinic.totals.appointments} citas · ${w.integrations.clinic.totals.attended} asistencias · ${w.integrations.clinic.totals.started} tratamientos iniciados. Mes ${w.integrations.clinic.month}, actualizado ${at(w.integrations.clinic.at!)}. Incluye las sedes del reporte 360.`
                             : "El reporte 360 permite revisar citas y asistencias por anuncio."
                         }
-                        href={`/marca/${slug}/estrategia/publicidad`}
+                        href={`/marca/${slug}/estrategia`}
                       />
                     ) : slug === "little-joe" ? (
                       <>
