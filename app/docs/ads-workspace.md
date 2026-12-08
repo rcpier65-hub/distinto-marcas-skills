@@ -145,3 +145,34 @@ Imagen activa `sha256:a5e6c5770ff47cf822dc2723374a4a262696fd30256766e60e432740b3
 Retorno `distinto-agencia:before-ads-chat-7dad7bb3`. Fuente y overlay compilado
 localmente en `/docker/distinto-agencia/ads-chat-7dad7bb3`; compose/app.env y las
 tres redes conservados. Revalidar `/api/version` antes de modificar o publicar.
+
+## Pastilla de chat permanente — 8 de diciembre
+
+Producción `99f7895b`, basada en `7dad7bb3` y su documentación. Pedro precisó que
+el campo de escritura debe estar siempre visible al entrar a Ads, como una pastilla
+centrada abajo. Reemplaza el botón que abría el chat y la ventana arrastrable del
+ajuste anterior. Al enviar, la conversación se despliega hacia arriba; minimizar
+o pulsar Escape conserva el campo, el borrador, la respuesta y la consulta activa.
+Sin fondo bloqueante: el panel sigue disponible. Se conserva el estilo glass,
+el selector superior de cuentas y la barra general cerrada en Ads.
+
+El compositor permanece montado durante la carga o error del contexto y al cambiar
+de pestaña. Su entrada espera a la hidratación de React para no perder los primeros
+caracteres. Las respuestas locales se concilian por ID con el historial del servidor.
+Cambiar de marca inicia un compositor separado; no mezcla conversaciones. Ajuste
+por visualViewport para mantener el campo sobre el teclado móvil. Las capacidades
+del agente siguen siendo análisis y simulación; no se habilitaron cambios en Meta.
+
+Build, TypeScript y lint del componente aprobados. Chrome en candidato y producción
+a 1440, 768 y 390 px comprobó entrada inmediata, carga lenta, cambio de pestaña,
+expansión, minimizar mientras responde, conservación de borrador/respuesta, error
+del chat y del contexto, cambio de marca y altura reducida de 420 px. Sin errores
+de página ni desborde horizontal. Respuestas de chat simuladas solo en el navegador,
+sin enviar consultas al agente ni guardar mensajes. Usuario propio de QA; ninguna
+sesión de integrantes reales. Evidencia: `output/ads-pill-dic08/produccion/`.
+
+Imagen `sha256:f8e4b04645306b97575ba8a20ea64c0c3232415f4ed79c62fc1122abd14e62d8`.
+Retorno `distinto-agencia:before-ads-pill-99f7895b`. Fuente y overlay compilado local
+en `/docker/distinto-agencia/ads-pill-99f7895b`. Se revalidó versión e imagen antes
+de promover; hashes de compose/app.env y tres redes intactos. Revalidar producción
+antes del próximo cambio.
