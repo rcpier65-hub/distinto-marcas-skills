@@ -96,3 +96,29 @@ compose/app.env y redes. El único cambio autorizado de entorno es la conexión 
 - No se activó ejecución en Meta: se publicaron lectura, contenidos, chat y
   simulación. Mensajes de todos los canales, Kommo y atribución de la tienda Shopify
   compartida siguen pendientes. No se modificaron presupuestos ni anuncios reales.
+
+## Rediseño glass — 8 de diciembre
+
+Producción actualizada a `95e4315f`, sobre `27126765` + continuidad documental.
+Menú general cerrado al entrar a Ads, también en escritorio; se abre con el botón
+de menú y cierra con Escape, el fondo o al cambiar de ruta. Fuera de Ads conserva
+el layout normal. La lista lateral de marcas se reemplazó por un selector superior
+«Cuenta / marca», solo nombres, sin emojis ni logos de cada marca.
+
+Paneles, selector, pestañas y botones adoptan transparencias, desenfoque y acentos
+morados. Se conservan el isotipo oficial y los iconos Lucide de las funciones.
+No se modificaron consultas, permisos, anuncios, presupuestos ni credenciales.
+
+Build y TypeScript aprobados. Lint del componente Ads pasa; AppShell mantiene el
+único error previo de setState en el efecto de cambio de ruta, cotejado con la base.
+Chrome en candidato y producción a 1440, 768 y 390 px verificó menú cerrado al
+entrar, abrir/Escape, navegación a Tareas, regreso a Ads, cambio Manrique/TypHouse,
+diálogos de carga y chat, y espacio para el control flotante de Oficina. Sin
+desbordes horizontales ni errores de página. Se utilizó un usuario temporal propio;
+solo lectura de las dos marcas, sin entrar a ninguna cuenta real del equipo.
+Evidencia: `output/ads-glass-dic08/produccion/` en el workspace principal.
+
+Imagen: `sha256:97cbfd6779377ce344acaa28db6720d8a5030e954a9a5b583c0a1dc825aed3c6`.
+Respaldo: `distinto-agencia:before-ads-design-95e4315f`. Archivos de despliegue en
+`/docker/distinto-agencia/ads-design-95e4315f`. Compile local y overlay Linux; hashes
+de compose/app.env y tres redes intactos. Revalidar `/api/version` antes de continuar.
