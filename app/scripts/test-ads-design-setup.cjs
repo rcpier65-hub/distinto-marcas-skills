@@ -1,0 +1,11 @@
+const fs=require('fs'),{randomUUID,randomBytes}=require('crypto'),{Pool}=require('pg'),{createClient}=require('@supabase/supabase-js'),{createServerClient}=require('@supabase/ssr');
+const file='/tmp/ads-design-qa.json',db=new Pool({connectionString:process.env.SUPABASE_DB_URL,ssl:{rejectUnauthorized:false}}),service=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+(async()=>{try{
+ if(process.argv.includes('--cleanup')){const f=JSON.parse(fs.readFileSync(file));await db.query('delete from team_members where id=$1',[f.id]);const r=await service.auth.admin.deleteUser(f.userId);if(r.error)throw r.error;fs.unlinkSync(file);console.log('QA de diseño retirado');return;}
+ const brands=(await db.query("select id,slug,nombre from marcas where slug=any($1::text[]) order by nombre",[['manrique','little-joe']])).rows;if(brands.length!==2)throw Error('No se encontraron ambas marcas');
+ const id=randomUUID(),email='qa-ads-design-'+id+'@example.com',password=randomBytes(24).toString('base64url');const u=await service.auth.admin.createUser({email,password,email_confirm:true});if(u.error)throw u.error;
+ try{await db.query('insert into team_members(id,auth_user_id,email,nombre,rol_base,activo,permisos_override,marcas_acceso) values($1,$2,$3,$4,$5,true,$6,$7)',[id,u.data.user.id,email,'QA diseño Ads','director',JSON.stringify({marcas:{acceso:true},metricas:{acceso:true},finanzas:{acceso:false}}),brands.map(b=>b.id)]);
+ const jar=new Map(),auth=createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,{cookies:{getAll:()=>[...jar].map(([name,value])=>({name,value})),setAll:cs=>cs.forEach(c=>jar.set(c.name,c.value))}});const login=await auth.auth.signInWithPassword({email,password});if(login.error)throw login.error;
+ fs.writeFileSync(file,JSON.stringify({id,userId:u.data.user.id,brands,cookies:[...jar].map(([name,value])=>({name,value}))}),{mode:0o600});console.log('Usuario propio de QA preparado para lectura de dos marcas');
+ }catch(e){await db.query('delete from team_members where id=$1',[id]);await service.auth.admin.deleteUser(u.data.user.id);throw e;}
+ }finally{await db.end()}})().catch(e=>{console.error(e.message);process.exit(1)})
