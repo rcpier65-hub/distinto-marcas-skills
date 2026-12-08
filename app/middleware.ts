@@ -13,8 +13,9 @@ export const config = {
      * - _next/static (archivos estáticos)
      * - _next/image (imágenes optimizadas)
      * - favicon.ico, robots.txt, sitemap.xml
+     * - Ads media validates session/brand/origin itself; do not truncate videos at the proxy 10 MB buffer.
      * - imágenes en /public
      */
-    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|mockup|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!api/ads/media(?:/|$)|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|mockup|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

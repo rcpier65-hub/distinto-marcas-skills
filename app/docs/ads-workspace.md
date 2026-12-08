@@ -22,6 +22,8 @@ No abre finanzas ni cambia permisos previos. Menú lateral y buscador incluyen A
   Drive bajo la misma URL sin actualización de editado_at no puede detectarse aún.
 - Nuevo video: archivo privado MP4/MOV/WebM de hasta 50 MB o enlace HTTPS; crea
   una publicación Anuncio/REEL editada, pendiente de aprobación. No notifica ni publica.
+  Las rutas media validan sesión/marca/origen propias y se excluyen del buffer de
+  10 MB del middleware; prueba de carga de 11 MB y descarga anónima bloqueada.
 - Vincular: relaciona un anuncio ya consultado de esa cuenta con su contenido.
   No crea, activa o modifica campañas. La clasificación ganador/prueba es interna.
 - Automatización: reglas guardadas, topes, redistribución/aumento, cupo de pruebas,
