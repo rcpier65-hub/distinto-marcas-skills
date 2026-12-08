@@ -60,6 +60,7 @@ function getPageTitle(pathname: string | null): string {
   if (!pathname) return 'Distinto'
   const seg = pathname.split('/').filter(Boolean)[0] ?? ''
   const titles: Record<string, string> = {
+    ads: 'Ads',
     cockpit: 'Cockpit',
     inicio: 'Inicio',
     'mis-recibos': 'Mis RH y pagos',
@@ -126,6 +127,7 @@ export function AppShell({ children, marcas, permisos, emailActivo, notificacion
   const brandCanvas = !!pathname?.includes('/estrategia/hoja/')
   const creativeReview = !!pathname?.startsWith('/revision/')
   const financeWorkspace = pathname === '/finanzas' || pathname === '/mis-recibos'
+  const adsWorkspace = pathname === '/ads'
 
   return (
     /* La oficina vive en toda la app: cambiar de módulo no te saca. */
@@ -195,9 +197,9 @@ export function AppShell({ children, marcas, permisos, emailActivo, notificacion
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} marcas={marcas} permisos={permisos} emailActivo={emailActivo} />
 
       {/* Chat interno del equipo (burbuja flotante abajo a la derecha). */}
-      {!brandCanvas && !creativeReview && !financeWorkspace && <div className={brandWorkspace ? "st-brand-chat" : undefined}><ChatFlotante /></div>}
-      {!brandCanvas && !creativeReview && !financeWorkspace && !usaInicioAgenda(permisos?.nombre) && permisos?.email && <PendientesFlotantes key={permisos.email} usuario={permisos.email} compact={brandWorkspace} />}
-      {webAssistantOwner && !brandCanvas && !creativeReview && <OwnerWebChatsLauncher finance={financeWorkspace} />}
+      {!adsWorkspace && !brandCanvas && !creativeReview && !financeWorkspace && <div className={brandWorkspace ? "st-brand-chat" : undefined}><ChatFlotante /></div>}
+      {!adsWorkspace && !brandCanvas && !creativeReview && !financeWorkspace && !usaInicioAgenda(permisos?.nombre) && permisos?.email && <PendientesFlotantes key={permisos.email} usuario={permisos.email} compact={brandWorkspace} />}
+      {webAssistantOwner && !adsWorkspace && !brandCanvas && !creativeReview && <OwnerWebChatsLauncher finance={financeWorkspace} />}
       <SonidosBridge />
       {/* "¿Transcribimos?" cuando empieza una reunión (estilo Granola). */}
       {!brandCanvas && <AvisoReunion />}

@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { Wallet, ReceiptText, MessagesSquare } from 'lucide-react'
+import { Wallet, ReceiptText, MessagesSquare, Megaphone } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import React, { useEffect, useState } from 'react'
 import { MARCAS_NAV, type MarcaNav } from '@/lib/mock-marcas'
@@ -207,6 +207,7 @@ export function Sidebar({ onOpenPalette, marcas = MARCAS_NAV, permisos, emailAct
           <NavItem href="/oficina" icon={<OficinaIcon />} label="Oficina" active={isActive('/oficina')} shortcut="O" />
           <NavItem href="/notas-reuniones" icon={<NotasReunionesIcon />} label="Notas y reuniones" active={isActive('/notas-reuniones')} />
           <NavItem href="/soporte" icon={<SoporteIcon />} label="Soporte" active={isActive('/soporte')} />
+          {(esPedro || (puede('metricas') && puede('marcas'))) && <NavItem href="/ads" icon={<Megaphone size={16}/>} label="Ads" active={isActive('/ads')} />}
           {puede('metricas') && (
             <NavItem href="/reportes" icon={<ChartIcon />} label="Reportes" active={isActive('/reportes')} />
           )}

@@ -1,0 +1,11 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
+const {chromium}=require('playwright');const f=JSON.parse(fs.readFileSync(process.env.ADS_QA_FILE||'/tmp/ads-qa.json'));const base=process.env.TEST_BASE_URL||'http://127.0.0.1:8139';const out=process.env.ADS_QA_OUTPUT||'/tmp/ads-ui';fs.mkdirSync(out,{recursive:true});
+(async()=>{const browser=await chromium.launch({channel:'chrome',headless:true});try{
+ const context=await browser.newContext();await context.addCookies(f.admin.cookies.map(c=>({...c,url:base})));const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ for(const width of [1440,390]){await page.setViewportSize({width,height:1000});await page.goto(base+'/ads?marca='+f.slug);await page.getByRole('heading',{name:'QA Ads '+f.slug,exact:true}).waitFor();await page.getByRole('button',{name:'Contenidos',exact:false}).click();await page.getByRole('heading',{name:'QA anuncio',exact:true}).waitFor();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));await page.screenshot({path:path.join(out,`ads-${width}.png`),fullPage:true});
+ await page.getByRole('button',{name:'Nuevo video',exact:true}).click();await page.getByRole('dialog',{name:'Nuevo video para Ads'}).waitFor();assert(await page.getByRole('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth));await page.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await page.getByRole('button',{name:'Automatización',exact:true}).click();await page.getByRole('heading',{name:'Pruebas, ganadores y escalamiento',exact:true}).waitFor();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));await page.screenshot({path:path.join(out,`reglas-${width}.png`),fullPage:true});
+ await page.getByRole('button',{name:'Asistente Ads',exact:true}).click();await page.getByRole('dialog',{name:'Asistente Ads',exact:true}).waitFor();await page.screenshot({path:path.join(out,`chat-${width}.png`)});await page.getByRole('button',{name:'Cerrar asistente',exact:true}).click();
+ }
+ assert.deepEqual(errors,[]);console.log('PASS Ads UI: escritorio y móvil, marca seleccionada, contenidos, reglas, carga y chat; sin desborde ni errores de página.');
+}finally{await browser.close()}})().catch(e=>{console.error(e.stack);process.exit(1)})

@@ -1,0 +1,71 @@
+# Ads — módulo de publicidad de Distinto
+
+Base verificada: producción `b1328c9`, checkout `0464b273` (docs/pruebas posteriores).
+Rama `codex/modulo-ads`. Producción sigue en Hostinger; no desplegar en Vercel.
+
+## Operación
+
+`/ads` reutiliza Marcas + Métricas, restringe cada consulta a las marcas permitidas y
+bloquea clientes. Gerencia configura reglas, sube videos y vincula anuncios existentes.
+No abre finanzas ni cambia permisos previos. Menú lateral y buscador incluyen Ads.
+
+- Meta Graph oficial: cuenta, moneda, zona horaria, resultados agregados, diarios y
+  anuncios/campañas. Lectura manual con caché por marca/cuenta/rango, paginación
+  completa o error explícito, límite de 93 días y bloqueo de consultas simultáneas.
+- Conversaciones atribuidas por Meta separadas de mensajes totales no conectados.
+  No se suman aliases de compras, alcance diario ni ventas no atribuidas.
+- Contenidos existentes marcados `objetivos=Anuncio` (también ADS/Reel Anuncio)
+  ingresan automáticamente. Cola exige editado, aprobado y enlace final.
+- El estado Aprobado existente, incluido el del cliente, es la fuente. El trigger
+  rastrea URL, copy y editado_at. Cambios registrados invalidan la aprobación de
+  la versión para Ads sin alterar el estado orgánico. Un cambio del binario en
+  Drive bajo la misma URL sin actualización de editado_at no puede detectarse aún.
+- Nuevo video: archivo privado MP4/MOV/WebM de hasta 50 MB o enlace HTTPS; crea
+  una publicación Anuncio/REEL editada, pendiente de aprobación. No notifica ni publica.
+- Vincular: relaciona un anuncio ya consultado de esa cuenta con su contenido.
+  No crea, activa o modifica campañas. La clasificación ganador/prueba es interna.
+- Automatización: reglas guardadas, topes, redistribución/aumento, cupo de pruebas,
+  muestra mínima y simulación explícita. ÚNICOS modos aceptados: off/simulate.
+  No existe ejecutor de gasto activo. Presupuesto existente se consulta en pauta_mensual,
+  no se sobreescribe al cambiar un tope de automatización.
+- Oral Beauty: muestra el último embudo agregado mensual disponible con fecha/sedes,
+  separado del rango de Meta. No consulta ni envía pacientes/diagnósticos.
+- Shopify: reconoce conexión existente y enlaza Reportes. La tienda compartida requiere
+  separación y atribución antes de mostrar ROAS de Ads. Kommo y canales de mensajes
+  quedan explícitamente pendientes; no se presentan cifras ficticias.
+
+## Asistente
+
+El 8-dic Pedro autorizó explícitamente reutilizar la sesión Claude del bot Retoz.
+Servicio separado `distinto-ads-agent`, solo en red `distinto-agencia_default`,
+sin puertos publicados. 0.75 CPU / 768 MB / 100 PIDs; filesystem de solo lectura,
+tmpfs, usuario node, sin capacidades Linux ni nuevos privilegios. Usa el ejecutor
+Claude instalado; no se reinició ni modificó el agente Retoz.
+
+`ADS_AGENT_URL` y `ADS_AGENT_SECRET` solo en app.env. Token OAuth existente copiado
+al archivo secreto `ads-agent/agent.env` (600), sin API paga de respaldo; comparte
+cupo y expiración de la sesión. Si la sesión se renueva, renovar esa copia privada.
+El archivo de instalación queda solo en el VPS; nunca versionar tokens.
+
+El CLI corre con tools vacías, MCP vacío/estricto, sin settings ni sesión persistente,
+con system prompt fijo, una respuesta y límite de 105 s. El modelo recibe exclusivamente
+un contexto agregado de una marca, hasta 40 anuncios, diez contenidos y tres
+intercambios previos del mismo usuario. No tiene acceso a archivos, MCP del otro
+negocio, correo ni escritura en Meta. Propone textos/planes; no afirma ejecutar.
+Servidor: una llamada simultánea y cuerpo máximo 70 KB. App: 15 consultas/hora
+por usuario/marca, reserva transaccional y manejo de solicitudes interrumpidas.
+
+## Datos y validación
+
+Migración `20261207180000_ads_workspace.sql`: seis tablas privadas RLS y bucket
+`ads-videos`, trigger limitado a metadatos de publicidad. Se cotejó el hash de
+las 2379 publicaciones antes/después: ninguna modificada. Detectó 60 contenidos Ads.
+
+Pruebas: `npx tsx scripts/test-ads.ts`, `test-ads-live.cjs` (QA propio, permisos,
+RLS, CSRF, versiones, concurrencia, carga y bloqueo de ejecución), `test-ads-ui.cjs`
+(Chrome 1440 y 390 px). No se inicia sesión como integrantes reales ni se gastan
+presupuestos ni envían mensajes externos. El fixture QA debe limpiarse al terminar.
+
+Publicación: build local; overlay .next sobre la imagen Linux activa. El VPS NO
+compila Next. Antes de promover, revalidar /api/version y hash de imagen, conservar
+compose/app.env y redes. El único cambio autorizado de entorno es la conexión Ads.
