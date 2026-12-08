@@ -176,3 +176,32 @@ Retorno `distinto-agencia:before-ads-pill-99f7895b`. Fuente y overlay compilado 
 en `/docker/distinto-agencia/ads-pill-99f7895b`. Se revalidó versión e imagen antes
 de promover; hashes de compose/app.env y tres redes intactos. Revalidar producción
 antes del próximo cambio.
+
+## Cabecera compacta — 8 de diciembre
+
+Producción `0bc82de0`, sobre `99f7895b` y su continuidad documental. El selector
+de cuentas pasa a una caja glass de 350 × 50 px junto al título de la marca en
+escritorio. Se elimina el bloque grande duplicado de Ads/Distinto, el subtítulo
+y el encabezado decorativo. El nombre permanece visible mientras carga la marca;
+el selector conserva su etiqueta accesible y solo nombres, sin iconos de marcas.
+
+En escritorio amplio, fechas, pestañas y acciones comparten una fila. En tablet
+y móvil se distribuyen en filas legibles. Se reducen espacios y, en laptops con
+menor altura, la gráfica se ajusta sin ocultar indicadores. El chat permanente
+conserva su posición, borrador y expansión. Sin cambios de consultas, permisos,
+anuncios, presupuestos ni funciones del agente.
+
+Build, TypeScript y lint aprobados. Revisión con usuario propio de QA, en candidato
+y producción, a 1440 × 900, 1366 × 768, 1024 × 768 y 390 × 844. Cambio de TypHouse
+a Manrique, pestañas y chat comprobados; sin errores de página ni desborde. En
+1440/1366 las métricas pasan de y=478/477 a y=210; la cuenta baja de 94 a 50 px.
+La gráfica y sus indicadores quedan encima del chat en esas dos resoluciones.
+En móvil las métricas pasan de y=546 a y=346. Capturas y medidas en
+`output/ads-header-dic08/produccion/` del workspace principal. Sin consultas al
+agente ni mensajes enviados; no se usaron cuentas reales del equipo.
+
+Imagen `sha256:7974f7691e0b17a1351a42575c7daa785e99de8e1c4329513090b6927e4fe696`.
+Respaldo `distinto-agencia:before-ads-header-0bc82de0`; fuente y compilación local
+en `/docker/distinto-agencia/ads-header-0bc82de0`. Se revalidaron producción y
+referencias antes de publicar. Compose/app.env y tres redes intactos. Verificar
+nuevamente `/api/version` e imagen activa antes del siguiente cambio.
