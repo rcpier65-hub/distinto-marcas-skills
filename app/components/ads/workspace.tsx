@@ -26,6 +26,7 @@ import {
   LayoutGrid,
   Megaphone,
   Minus,
+  FileText,
 } from "lucide-react";
 import {
   queue,
@@ -49,6 +50,7 @@ import {
 } from "./insights";
 import "./workspace.css";
 import "./insights.css";
+import { AdsReport } from "./report";
 import { AutomationControl } from "./automation";
 import {
   applyDelivery,
@@ -98,14 +100,21 @@ async function json(r: Response) {
 export function AdsWorkspace({
   brands,
   initialSlug,
+  initialTab = "resumen",
+  reportMonth,
 }: {
   brands: AdsBrand[];
   initialSlug: string;
+  initialTab?: string;
+  reportMonth?: string;
 }) {
   const [slug, setSlug] = useState(initialSlug);
+  const [tab, setTab] = useState(initialTab);
   const change = (s: string) => {
     setSlug(s);
-    history.replaceState(null, "", `/ads?marca=${encodeURIComponent(s)}`);
+    const params = new URLSearchParams(location.search);
+    params.set("marca", s);
+    history.replaceState(null, "", `/ads?${params}`);
   };
   const selectedBrand = brands.find((b) => b.slug === slug);
   return (
@@ -147,6 +156,9 @@ export function AdsWorkspace({
             key={slug}
             slug={slug}
             brandName={selectedBrand?.nombre || "Ads"}
+            tab={tab}
+            setTab={setTab}
+            reportMonth={reportMonth}
           />
         ) : (
           <p>No tienes marcas disponibles.</p>
@@ -158,9 +170,15 @@ export function AdsWorkspace({
 function BrandWorkspace({
   slug,
   brandName,
+  tab,
+  setTab,
+  reportMonth,
 }: {
   slug: string;
   brandName: string;
+  tab: string;
+  setTab: (tab: string) => void;
+  reportMonth?: string;
 }) {
   const [range, setRange] = useState<Range>(() => ({
     since: today().slice(0, 7) + "-01",
@@ -171,9 +189,9 @@ function BrandWorkspace({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
-  const [tab, setTab] = useState("resumen"),
-    [upload, setUpload] = useState(false),
+  const [upload, setUpload] = useState(false),
     [decisions, setDecisions] = useState<Decision[] | null>(null);
+  const [source, setSource] = useState("");
   const [campaignId, setCampaignId] = useState("");
   const generation = useRef(0);
   const deliveryInFlight = useRef(false);
@@ -198,7 +216,12 @@ function BrandWorkspace({
       const data: { delivery: Delivery } = await fetch("/api/ads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "delivery", marca: slug, range }),
+        body: JSON.stringify({
+          action: "delivery",
+          marca: slug,
+          range,
+          source,
+        }),
       }).then(json);
       if (n === generation.current) {
         setW((current) =>
@@ -219,14 +242,14 @@ function BrandWorkspace({
       deliveryInFlight.current = false;
       setDeliveryBusy(false);
     }
-  }, [slug, range, hasSnapshot]);
+  }, [slug, range, source, hasSnapshot]);
   const reload = useCallback(async () => {
     const n = ++generation.current;
     setLoading(true);
     setError("");
     try {
       const data = await fetch(
-        `/api/ads?${new URLSearchParams({ marca: slug, ...range })}`,
+        `/api/ads?${new URLSearchParams({ marca: slug, ...range, source })}`,
         { cache: "no-store" },
       ).then(json);
       if (n === generation.current) setW(data);
@@ -238,7 +261,7 @@ function BrandWorkspace({
     } finally {
       if (n === generation.current) setLoading(false);
     }
-  }, [slug, range]);
+  }, [slug, range, source]);
   // A range change starts an external request; the generation guard rejects late responses.
   useEffect(() => {
     const ref = generation;
@@ -278,7 +301,7 @@ function BrandWorkspace({
       const d = await fetch("/api/ads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, marca: slug }),
+        body: JSON.stringify({ ...data, marca: slug, source }),
       }).then(json);
       if (d.decisions) setDecisions(d.decisions);
       await reload();
@@ -319,7 +342,10 @@ function BrandWorkspace({
   return (
     <>
       <div className="ads-controls">
-        <div className="ads-toolbar">
+        <div
+          className="ads-toolbar"
+          style={tab === "reporte" ? { display: "none" } : undefined}
+        >
           <div className="ads-dates">
             <label>
               Desde
@@ -371,12 +397,20 @@ function BrandWorkspace({
             ["campanas", "Campañas", Megaphone],
             ["reglas", "Automatización", SlidersHorizontal],
             ["actividad", "Actividad", Activity],
+            ["reporte", "Reporte", FileText],
           ].map(([id, title, Icon]) => (
             <button
               key={id as string}
               aria-current={tab === id ? "page" : undefined}
               className={tab === id ? "active" : ""}
-              onClick={() => setTab(id as string)}
+              onClick={() => {
+                setTab(id as string);
+                history.replaceState(
+                  null,
+                  "",
+                  `/ads?marca=${encodeURIComponent(slug)}&vista=${id}`,
+                );
+              }}
             >
               {typeof Icon !== "string" && <Icon size={16} />}
               <span>{title as string}</span>
@@ -385,7 +419,28 @@ function BrandWorkspace({
           ))}
         </nav>
       </div>
-      {w?.binding?.accountId && (
+      {tab !== "reporte" && w && w.sources.length > 1 && (
+        <label className="ads-source-picker">
+          Cuenta publicitaria
+          <select
+            aria-label="Cuenta publicitaria de la marca"
+            value={source || w.binding?.accountId || ""}
+            onChange={(e) => {
+              setW(null);
+              setSource(e.target.value);
+              setCampaignId("");
+              setDecisions(null);
+            }}
+          >
+            {w.sources.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {tab !== "reporte" && w?.binding?.accountId && (
         <div className="ads-campaign-selector">
           <label htmlFor="ads-campaign">
             Campaña
@@ -398,7 +453,7 @@ function BrandWorkspace({
               }}
               disabled={loading || busy}
             >
-              <option value="">Todas las campañas de esta cuenta</option>
+              <option value="">Todas las campañas de esta marca</option>
               {campaignList.map((c) => (
                 <option value={c.id} key={c.id}>
                   {c.name}
@@ -408,16 +463,14 @@ function BrandWorkspace({
           </label>
           <div>
             <strong>
-              {campaign
-                ? objectiveLabel(campaign)
-                : "Resultados de la cuenta completa"}
+              {campaign ? objectiveLabel(campaign) : "Resultados de esta marca"}
             </strong>
             <small>
               {campaign
                 ? campaign.status === "ACTIVE"
                   ? "Campaña activa"
                   : "Campaña no activa"
-                : "Elige una campaña para separar objetivos y marcas."}
+                : "Elige una campaña para ver su objetivo."}
             </small>
           </div>
         </div>
@@ -456,6 +509,24 @@ function BrandWorkspace({
       ) : (
         w && (
           <>
+            {tab === "reporte" && (
+              <AdsReport
+                slug={slug}
+                name={brandName}
+                initialMonth={
+                  reportMonth ||
+                  new Date(
+                    Date.UTC(
+                      Number(today().slice(0, 4)),
+                      Number(today().slice(5, 7)) - 2,
+                      1,
+                    ),
+                  )
+                    .toISOString()
+                    .slice(0, 7)
+                }
+              />
+            )}
             {tab === "resumen" && (
               <>
                 <div className="ads-metrics">
@@ -510,7 +581,7 @@ function BrandWorkspace({
                         <h2>Resultados por día</h2>
                         <p>
                           {s
-                            ? `${s.timezone} · ${campaign ? "Campaña seleccionada" : "Cuenta completa"}`
+                            ? `${s.timezone} · ${campaign ? "Campaña seleccionada" : "Campañas de esta marca"}`
                             : "Datos de la cuenta publicitaria"}
                         </p>
                       </div>
@@ -952,7 +1023,10 @@ function BrandWorkspace({
                 )}
               </section>
             )}
-            <footer className="ads-footer">
+            <footer
+              className="ads-footer"
+              style={tab === "reporte" ? { display: "none" } : undefined}
+            >
               <span>
                 {s
                   ? `Última lectura: ${at(s.at)} · ${s.currency}`

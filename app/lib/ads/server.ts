@@ -6,7 +6,8 @@ import {
   type Actor,
 } from "@/lib/estrategia/access";
 import { strategyDB, transaction } from "@/lib/estrategia/db";
-import { brandBinding } from "@/lib/meta-mcp/server";
+import { adsSource } from "./sources";
+import { scopeBrandSnapshot } from "./brand-scope";
 import { leer360 } from "@/lib/oral-beauty/sync";
 import { shopifyConfigurado } from "@/lib/integrations/shopify";
 import {
@@ -86,10 +87,11 @@ export async function content(brandId: string): Promise<Content[]> {
     selectedFingerprint: p.selected_fingerprint,
   }));
 }
-export async function load(a: Actor, slug: string, range: Range) {
+export async function load(a: Actor, slug: string, range: Range, source = "") {
   const b = await brandAccess(a, slug),
     db = strategyDB(),
-    binding = await brandBinding(b.id);
+    sourceData = await adsSource(b.id, source),
+    binding = sourceData.selected;
   const [config, cache, items, history, budget, chat, clinic] =
     await Promise.all([
       db.query("SELECT settings,revision FROM ads_settings WHERE marca_id=$1", [
@@ -97,7 +99,7 @@ export async function load(a: Actor, slug: string, range: Range) {
       ]),
       db.query(
         "SELECT data FROM ads_snapshots WHERE marca_id=$1 AND account_id=$2 AND since_date=$3 AND until_date=$4",
-        [b.id, binding?.ad_account_id ?? "", range.since, range.until],
+        [b.id, binding?.id ?? "", range.since, range.until],
       ),
       content(b.id),
       db.query(
@@ -116,16 +118,18 @@ export async function load(a: Actor, slug: string, range: Range) {
         ? leer360(range.until.slice(0, 7))
         : Promise.resolve(null),
     ]);
-  const snapshot = (cache.rows[0]?.data ?? null) as Snapshot | null;
+  const stored = (cache.rows[0]?.data ?? null) as Snapshot | null;
+  const snapshot = stored ? scopeBrandSnapshot(stored, slug) : null;
   const settings = settingsSchema.parse(config.rows[0]?.settings ?? {});
   return {
+    sources: sourceData.sources,
     loadedAt: Date.now(),
     brand: b,
     canManage: a.manager,
     binding: binding
       ? {
-          accountId: binding.ad_account_id,
-          accountName: binding.display_data.adAccountName,
+          accountId: binding.id,
+          accountName: binding.name,
         }
       : null,
     range,
@@ -164,7 +168,12 @@ export async function load(a: Actor, slug: string, range: Range) {
     },
   };
 }
-export async function refresh(a: Actor, slug: string, range: Range) {
+export async function refresh(
+  a: Actor,
+  slug: string,
+  range: Range,
+  source = "",
+) {
   const b = await brandAccess(a, slug),
     db = strategyDB();
   // Database lease prevents concurrent refreshes from different users/instances.
@@ -188,10 +197,10 @@ export async function refresh(a: Actor, slug: string, range: Range) {
         "Espera 30 segundos entre consultas de Meta.",
         429,
       );
-    const data = await readMeta(b.id, range);
+    const data = await readMeta(b.id, range, source);
     if (slug === "little-joe") await attachCommerce(data);
-    const current = await brandBinding(b.id);
-    if (current?.ad_account_id !== data.accountId)
+    const current = (await adsSource(b.id, source)).selected;
+    if (current?.id !== data.accountId)
       throw new StrategyError(
         "Cambió la cuenta de la marca; vuelve a consultar.",
         409,

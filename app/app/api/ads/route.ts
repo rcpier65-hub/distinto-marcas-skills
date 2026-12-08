@@ -24,6 +24,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const querySchema = z.object({
   marca: z.string().min(1).max(100),
+  source: z.string().regex(/^\d*$/).optional(),
   since: z.string(),
   until: z.string(),
 });
@@ -31,9 +32,12 @@ export async function GET(req: Request) {
   try {
     const a = await adsActor(req),
       q = querySchema.parse(Object.fromEntries(new URL(req.url).searchParams));
-    return Response.json(await load(a, q.marca, dateRangeSchema.parse(q)), {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return Response.json(
+      await load(a, q.marca, dateRangeSchema.parse(q), q.source),
+      {
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
   } catch (e) {
     return failure(e);
   }
@@ -43,11 +47,13 @@ const input = z.discriminatedUnion("action", [
     action: z.literal("delivery"),
     marca: z.string(),
     range: dateRangeSchema,
+    source: z.string().regex(/^\d*$/).optional(),
   }),
   z.object({
     action: z.literal("refresh"),
     marca: z.string(),
     range: dateRangeSchema,
+    source: z.string().regex(/^\d*$/).optional(),
   }),
   z.object({
     action: z.literal("settings"),
@@ -59,12 +65,14 @@ const input = z.discriminatedUnion("action", [
     action: z.literal("simulate"),
     marca: z.string(),
     range: dateRangeSchema,
+    source: z.string().regex(/^\d*$/).optional(),
     campaignId: z.string().regex(/^\d*$/).default(""),
   }),
   z.object({
     action: z.literal("select"),
     marca: z.string(),
     range: dateRangeSchema,
+    source: z.string().regex(/^\d*$/).optional(),
     campaignId: z.string().regex(/^\d+$/),
     items: z
       .array(z.object({ id: z.uuid(), fingerprint: z.string().max(100) }))
@@ -74,6 +82,7 @@ const input = z.discriminatedUnion("action", [
     action: z.literal("link"),
     marca: z.string(),
     range: dateRangeSchema,
+    source: z.string().regex(/^\d*$/).optional(),
     contentId: z.uuid(),
     fingerprint: z.string(),
     adId: z.string().regex(/^\d+$/),
@@ -86,15 +95,15 @@ export async function POST(req: Request) {
       d = input.parse(await body(req));
     if (d.action === "delivery")
       return Response.json(
-        { delivery: await refreshDelivery(a, d.marca, d.range) },
+        { delivery: await refreshDelivery(a, d.marca, d.range, d.source) },
         { headers: { "Cache-Control": "no-store" } },
       );
-    if (d.action === "refresh") await refresh(a, d.marca, d.range);
+    if (d.action === "refresh") await refresh(a, d.marca, d.range, d.source);
     if (d.action === "settings")
       await saveSettings(a, d.marca, d.settings, d.revision);
     if (d.action === "simulate") {
       manager(a);
-      const w = await load(a, d.marca, d.range),
+      const w = await load(a, d.marca, d.range, d.source),
         scoped = scopeSnapshot(w.snapshot, d.campaignId);
       if (d.campaignId && !scoped)
         throw new StrategyError("Campaña fuera de esta cuenta.", 404);
@@ -120,7 +129,7 @@ export async function POST(req: Request) {
     }
     if (d.action === "select") {
       manager(a);
-      const w = await load(a, d.marca, d.range);
+      const w = await load(a, d.marca, d.range, d.source);
       if (
         !w.snapshot ||
         !campaigns(w.snapshot).some((c) => c.id === d.campaignId)
@@ -181,7 +190,7 @@ export async function POST(req: Request) {
     }
     if (d.action === "link") {
       manager(a);
-      const w = await load(a, d.marca, d.range),
+      const w = await load(a, d.marca, d.range, d.source),
         c = w.contents.find((x) => x.id === d.contentId);
       if (!c || !w.snapshot?.ads.some((x) => x.id === d.adId))
         throw new StrategyError(

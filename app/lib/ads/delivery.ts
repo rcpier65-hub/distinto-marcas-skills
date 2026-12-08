@@ -5,7 +5,8 @@ import {
   type Actor,
 } from "@/lib/estrategia/access";
 import { strategyDB } from "@/lib/estrategia/db";
-import { brandBinding } from "@/lib/meta-mcp/server";
+import { adsSource } from "./sources";
+import { scopeBrandSnapshot } from "./brand-scope";
 import { readAdDelivery } from "./meta";
 import { applyDelivery, type Delivery } from "./delivery-model";
 import type { Range, Snapshot } from "./model";
@@ -15,13 +16,14 @@ export async function refreshDelivery(
   actor: Actor,
   slug: string,
   range: Range,
+  source = "",
 ) {
   const brand = await brandAccess(actor, slug),
-    binding = await brandBinding(brand.id);
-  if (!binding?.ad_account_id)
+    binding = (await adsSource(brand.id, source)).selected;
+  if (!binding?.id)
     throw new StrategyError("Conecta Meta para consultar los estados.", 409);
   const db = await strategyDB().connect();
-  const key = [brand.id, binding.ad_account_id, range.since, range.until];
+  const key = [brand.id, binding.id, range.since, range.until];
   try {
     const lock = await db.query(
       "SELECT pg_try_advisory_lock(hashtext($1)) AS ok",
@@ -36,7 +38,8 @@ export async function refreshDelivery(
       "SELECT data FROM ads_snapshots WHERE marca_id=$1 AND account_id=$2 AND since_date=$3 AND until_date=$4",
       key,
     );
-    const snapshot = rows[0]?.data as Snapshot | undefined;
+    const stored = rows[0]?.data as Snapshot | undefined;
+    const snapshot = stored ? scopeBrandSnapshot(stored, slug) : undefined;
     if (!snapshot)
       throw new StrategyError(
         "Consulta las métricas de Meta para este periodo primero.",
@@ -61,8 +64,12 @@ export async function refreshDelivery(
         })),
       } satisfies Delivery;
     }
-    const delivery = await readAdDelivery(binding.ad_account_id);
-    if ((await brandBinding(brand.id))?.ad_account_id !== binding.ad_account_id)
+    const all = await readAdDelivery(binding.id);
+    const delivery = {
+      ...all,
+      ads: all.ads.filter((a) => snapshot.ads.some((s) => s.id === a.id)),
+    };
+    if ((await adsSource(brand.id, source)).selected?.id !== binding.id)
       throw new StrategyError("Cambió la cuenta; vuelve a consultar.", 409);
     // Same advisory lock as the full refresh; no sales, attribution or updated_at changes.
     await db.query(

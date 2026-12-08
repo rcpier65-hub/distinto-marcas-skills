@@ -11,10 +11,10 @@
 
 import 'server-only'
 import { metaAccessToken } from '@/lib/meta-mcp/server'
+import { isMilIdeas } from '@/lib/ads/brand-scope'
 
 const VERSION = 'v26.0'
 const CUENTA_DEF = '1206507377876940'
-const EXCLUIR = /mil\s*ideas/i
 const ACCION_WPP = 'onsite_conversion.messaging_conversation_started_7d'
 
 export type ResumenMeta = {
@@ -51,6 +51,7 @@ async function insights(nivel: 'campaign' | 'ad', mes: string, token: string): P
     filas.push(...(j.data ?? []))
     url = j.paging?.next ?? null
   }
+  if(url) throw new Error('Meta no entregó todas las campañas. Se conserva la lectura anterior.');
   return filas
 }
 
@@ -63,8 +64,8 @@ function conversaciones(f: any): number {
 /* Qué campañas cuentan para cada marca (misma cuenta TEAM LITTLE JOE). Pedro
    20-nov-2026: «C1 | INTERACCIÓN» es Little Joe; las de Mil Ideas son de Mil Ideas. */
 export type FiltroCampana = (nombre: string) => boolean
-export const SOLO_LITTLE_JOE: FiltroCampana = (n) => !EXCLUIR.test(n)
-export const SOLO_MIL_IDEAS: FiltroCampana = (n) => EXCLUIR.test(n)
+export const SOLO_LITTLE_JOE: FiltroCampana = (n) => !isMilIdeas(n)
+export const SOLO_MIL_IDEAS: FiltroCampana = (n) => isMilIdeas(n)
 
 export async function resumenMesMeta(mes: string, filtro: FiltroCampana = SOLO_LITTLE_JOE): Promise<ResumenMeta | null> {
   const token = await tokenMeta()

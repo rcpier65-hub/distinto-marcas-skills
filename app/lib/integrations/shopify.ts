@@ -10,7 +10,7 @@
 
 import 'server-only'
 
-const API = '2025-07'
+const API = '2026-10'
 let cache: { token: string; vence: number; shop: string } | null = null
 
 function config() {
@@ -70,7 +70,13 @@ export type ResumenShopify = {
 /** Resumen de un mes ('YYYY-MM', horario Lima). */
 export async function resumenMesShopify(mes: string): Promise<ResumenShopify> {
   const [y, m] = mes.split('-').map(Number)
+  if(!/^20\d\d-(0[1-9]|1[0-2])$/.test(mes)) throw new Error('Mes inválido');
   const ini = `${mes}-01T00:00:00-05:00`
+  if(Date.now()-Date.parse(ini)>59*86400000) {
+    const scopes=await gql('{currentAppInstallation{accessScopes{handle}}}');
+    if(!scopes.currentAppInstallation?.accessScopes?.some((s:{handle:string})=>s.handle==='read_all_orders'))
+      throw new Error('Shopify requiere acceso al historial para actualizar este mes. Se conserva el reporte anterior.');
+  }
   const sig = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
   const fin = `${sig}-01T00:00:00-05:00`
   let cursor: string | null = null
@@ -80,13 +86,14 @@ export async function resumenMesShopify(mes: string): Promise<ResumenShopify> {
     const d = await gql(`{ orders(first: 100, ${cursor ? `after: "${cursor}",` : ''} query: "created_at:>=${ini} created_at:<${fin}") {
       pageInfo { hasNextPage endCursor }
       nodes { cancelledAt test displayFinancialStatus
-        currentTotalPriceSet { shopMoney { amount } }
+        currentTotalPriceSet { shopMoney { amount currencyCode } }
         customerJourneySummary { customerOrderIndex }
         lineItems(first: 50) { nodes { name quantity product { title } originalTotalSet { shopMoney { amount } } } } } } }`)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for (const o of d.orders.nodes as any[]) {
       if (o.cancelledAt || o.test) continue
       if (!['PAID', 'PARTIALLY_REFUNDED'].includes(o.displayFinancialStatus)) continue
+      if(o.currentTotalPriceSet?.shopMoney?.currencyCode !== 'PEN') throw new Error('La moneda de Shopify no es PEN; revisa la conexión antes de calcular el reporte');
       out.pedidos++
       out.ingreso += Number(o.currentTotalPriceSet?.shopMoney?.amount ?? 0)
       const idx = o.customerJourneySummary?.customerOrderIndex
@@ -101,6 +108,7 @@ export async function resumenMesShopify(mes: string): Promise<ResumenShopify> {
       }
     }
     if (!d.orders.pageInfo.hasNextPage) break
+    if(!d.orders.pageInfo.endCursor || d.orders.pageInfo.endCursor===cursor || pagina===39) throw new Error('Shopify no entregó todos los pedidos; se conserva el reporte anterior');
     cursor = d.orders.pageInfo.endCursor
   }
   out.ingreso = Math.round(out.ingreso * 100) / 100

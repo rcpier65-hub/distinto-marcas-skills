@@ -4,7 +4,7 @@
 // Candado por código para los reportes (Pedro 11-ago-2026: "no todos pueden
 // ver"). El código se valida EN EL SERVIDOR y el desbloqueo vive en una cookie
 // httpOnly — el código nunca llega al bundle del navegador. Aplica tanto al
-// módulo interno /reportes como a la sección de reporte del portal del cliente.
+// portal del cliente. El módulo interno usa sesión y permisos de marca, sin PIN.
 // Se puede sobreescribir con la env var REPORTES_PIN sin tocar código.
 
 import { cookies } from 'next/headers'
@@ -43,7 +43,7 @@ export async function pinReportesOk(): Promise<boolean> {
    Pedro 11-ago-2026: "el reporte debe tener un lugar para poner la
    información" — adiós Excel. Guarda en la tabla reportes_mensuales
    (se auto-crea; la base gana sobre el seed del código). Solo con el
-   código de reportes ya ingresado. */
+   acceso de gerencia a la marca. */
 
 export type GuardarMesInput = {
   marcaSlug: string
@@ -60,8 +60,7 @@ export type GuardarMesInput = {
 }
 
 export async function guardarMesReporte(input: GuardarMesInput): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireUser()
-  if (!(await pinReportesOk())) return { ok: false, error: 'Sesión sin desbloquear — ingresa el código primero' }
+  const authError=await soloEquipo(input.marcaSlug); if(authError)return {ok:false,error:authError}
 
   const slug = (input.marcaSlug ?? '').trim()
   const mes = (input.mes ?? '').trim()
@@ -106,8 +105,7 @@ export async function guardarMesReporte(input: GuardarMesInput): Promise<{ ok: t
 }
 
 export async function eliminarMesReporte(marcaSlug: string, mes: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireUser()
-  if (!(await pinReportesOk())) return { ok: false, error: 'Sesión sin desbloquear' }
+  const authError=await soloEquipo(marcaSlug); if(authError)return {ok:false,error:authError}
   try {
     const { eliminarMesDb } = await import('@/lib/reportes/db')
     await eliminarMesDb(marcaSlug, mes)
@@ -126,14 +124,13 @@ export async function eliminarMesReporte(marcaSlug: string, mes: string): Promis
    tienen también los clientes). */
 type Res = { ok: true; avisos?: string[] } | { ok: false; error: string }
 
-async function soloEquipo(): Promise<string | null> {
-  const user = await requireUser()
-  if (!(await pinReportesOk())) return 'Ingresa el código de reportes primero'
-  const { createServiceClient } = await import('@/lib/supabase/service')
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const service = createServiceClient() as any
-  const { data } = await service.from('team_members').select('id').eq('auth_user_id', user.id).eq('activo', true).maybeSingle()
-  return data ? null : 'Solo el equipo puede hacer esto'
+async function soloEquipo(slug: string, write = true): Promise<string | null> {
+  try {
+    const { adsActor,manager }=await import('@/lib/ads/server');
+    const { brandAccess }=await import('@/lib/estrategia/access');
+    const a=await adsActor(); await brandAccess(a,slug); if(write)manager(a);
+    return null;
+  } catch(e){return e instanceof Error?e.message:'Sin acceso a reportes';}
 }
 async function refrescarReportes() {
   const { revalidatePath } = await import('next/cache')
@@ -143,7 +140,7 @@ const mesOk = (m: string) => /^\d{4}-\d{2}$/.test(m)
 
 /** Trae Shopify + Facebook + tipo de cambio para el mes (conserva lo del cliente). */
 export async function actualizarMesDirecto(marcaSlug: string, mes: string): Promise<Res> {
-  const err = await soloEquipo(); if (err) return { ok: false, error: err }
+  const err = await soloEquipo(marcaSlug); if (err) return { ok: false, error: err }
   if (!mesOk(mes)) return { ok: false, error: 'Mes inválido' }
   try {
     const { generarMesDirecto } = await import('@/lib/reportes/auto')
@@ -155,7 +152,7 @@ export async function actualizarMesDirecto(marcaSlug: string, mes: string): Prom
 
 /** Carga a mano la inversión y los leads de Facebook (mientras no haya token). */
 export async function guardarMetaManual(marcaSlug: string, mes: string, d: { gastoUsd: number; leads: number; gastoWhatsAppUsd?: number | null }): Promise<Res> {
-  const err = await soloEquipo(); if (err) return { ok: false, error: err }
+  const err = await soloEquipo(marcaSlug); if (err) return { ok: false, error: err }
   const { mesExistente } = await import('@/lib/reportes/auto')
   const prev = await mesExistente(marcaSlug, mes)
   if (!prev || prev.extra?.formato !== 'directo') return { ok: false, error: 'Primero genera el mes con "Actualizar datos"' }
@@ -171,7 +168,7 @@ export async function guardarMetaManual(marcaSlug: string, mes: string, d: { gas
 
 /** Meta de ventas del mes (S/) y publicación. */
 export async function ajustarMesDirecto(marcaSlug: string, mes: string, d: { objetivoSoles?: number | null; publicado?: boolean }): Promise<Res> {
-  const err = await soloEquipo(); if (err) return { ok: false, error: err }
+  const err = await soloEquipo(marcaSlug); if (err) return { ok: false, error: err }
   const { mesExistente } = await import('@/lib/reportes/auto')
   const prev = await mesExistente(marcaSlug, mes)
   if (!prev || prev.extra?.formato !== 'directo') return { ok: false, error: 'Primero genera el mes con "Actualizar datos"' }
@@ -186,7 +183,7 @@ export async function ajustarMesDirecto(marcaSlug: string, mes: string, d: { obj
 
 /** El equipo también puede poner las ventas totales en nombre del cliente. */
 export async function guardarVentasEquipo(marcaSlug: string, mes: string, pedidos: number | null, soles: number): Promise<Res> {
-  const err = await soloEquipo(); if (err) return { ok: false, error: err }
+  const err = await soloEquipo(marcaSlug); if (err) return { ok: false, error: err }
   /* Pedidos es opcional: el cliente a veces solo reporta soles (Carlos, nov-2026). */
   if (pedidos != null && !(pedidos >= 0 && isFinite(pedidos))) return { ok: false, error: 'Pedidos inválidos' }
   if (!(soles >= 0 && isFinite(soles))) return { ok: false, error: 'Ventas inválidas' }
@@ -200,7 +197,7 @@ export async function guardarVentasEquipo(marcaSlug: string, mes: string, pedido
 
 /** Otros canales del mes (marketplaces, mayoristas, Mil Ideas…). Informativos. */
 export async function guardarCanales(marcaSlug: string, mes: string, canales: { etiqueta: string; soles: number }[]): Promise<Res> {
-  const err = await soloEquipo(); if (err) return { ok: false, error: err }
+  const err = await soloEquipo(marcaSlug); if (err) return { ok: false, error: err }
   if (!mesOk(mes)) return { ok: false, error: 'Mes inválido' }
   const limpios = (canales ?? [])
     .map((c) => ({ etiqueta: String(c.etiqueta ?? '').trim().slice(0, 80), soles: Number(c.soles) }))
@@ -222,7 +219,7 @@ export async function guardarCanales(marcaSlug: string, mes: string, canales: { 
 /* Misma autorización que el panel de Publicidad: equipo con acceso a la marca
    (y, para el presupuesto, solo dirección). Devuelve el id de la marca. */
 async function marcaPauta(marcaSlug: string, soloDireccion: boolean): Promise<{ id: string } | { error: string }> {
-  const err = await soloEquipo(); if (err) return { error: err }
+  const err = await soloEquipo(marcaSlug,soloDireccion); if (err) return { error: err }
   try {
     const { actor, brandAccess } = await import('@/lib/estrategia/access')
     const a = await actor()

@@ -43,6 +43,12 @@ export type MesRaw = {
 }
 
 export type ExtraDirecto = {
+  reporteCliente?: import('./client-sales').ClientSales
+  reporteVersion?: number
+  avisosAutomaticos?: string[]
+  fuenteShopify?: 'auto' | 'error'
+  fuenteTipoCambio?: 'auto' | 'anterior'
+
   formato?: 'directo'
   gastoWhatsAppUsd?: number | null
   nuevos?: number

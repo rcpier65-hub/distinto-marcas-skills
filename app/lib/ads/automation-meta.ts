@@ -7,6 +7,8 @@ import {
 import { StrategyError } from "@/lib/estrategia/access";
 import { graph, pages } from "./meta";
 import { metrics } from "./model";
+import { adsSources } from "./sources";
+import { campaignBelongsToBrand } from "./brand-scope";
 import {
   closedWindow,
   mcpPayload,
@@ -68,9 +70,16 @@ export async function automationOptions(brandId: string) {
     ),
     graph(`act_${accountId}`, { fields: "account_id,currency" }, token),
   ]);
+  const { slug } = await adsSources(brandId);
+  const ownedCampaignIds = new Set(
+    campaigns
+      .filter((c) => campaignBelongsToBrand(slug, accountId, String(c.name)))
+      .map((c) => c.id),
+  );
   // Account may be shared by brands. Page identity, not a campaign name, limits the options.
   const templates = (ads as Row[]).filter(
     (a) =>
+      ownedCampaignIds.has(a.campaign_id) &&
       a.effective_status === "ACTIVE" &&
       a.creative?.object_story_spec?.page_id === b.facebook_page_id &&
       a.creative.object_story_spec.video_data?.video_id,

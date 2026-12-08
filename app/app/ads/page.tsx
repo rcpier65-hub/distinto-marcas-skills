@@ -6,7 +6,7 @@ export const metadata = { title: "Ads · Distinto" };
 export default async function AdsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ marca?: string }>;
+  searchParams: Promise<{ marca?: string; vista?: string; mes?: string }>;
 }) {
   let items: AdsBrand[] = [],
     error = "";
@@ -23,10 +23,14 @@ export default async function AdsPage({
         <p className="mt-3">{error}</p>
       </div>
     );
-  const { marca } = await searchParams;
+  const { marca, vista, mes } = await searchParams;
   return (
     <AdsWorkspace
       brands={items}
+      initialTab={vista === "reporte" ? "reporte" : "resumen"}
+      reportMonth={
+        mes && /^20\d\d-(0[1-9]|1[0-2])$/.test(mes) ? mes : undefined
+      }
       initialSlug={
         items.find((b) => b.slug === marca)?.slug || items[0]?.slug || ""
       }

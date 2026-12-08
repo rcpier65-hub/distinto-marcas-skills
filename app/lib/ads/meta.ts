@@ -1,5 +1,5 @@
 import "server-only";
-import { brandBinding, metaAccessToken } from "@/lib/meta-mcp/server";
+import { metaAccessToken } from "@/lib/meta-mcp/server";
 import { StrategyError } from "@/lib/estrategia/access";
 import {
   metrics,
@@ -10,6 +10,8 @@ import {
 } from "./model";
 import { previousMonth } from "./analysis";
 import { deliveryFields, type Delivery } from "./delivery-model";
+import { adsSource } from "./sources";
+import { campaignBelongsToBrand, scopeBrandSnapshot } from "./brand-scope";
 type Row = Record<string, unknown>;
 export async function graph(
   path: string,
@@ -72,7 +74,7 @@ export async function readAdDelivery(accountId: string): Promise<Delivery> {
     `act_${accountId}/ads`,
     {
       fields:
-        "id,account_id,status,effective_status,adset{learning_stage_info},campaign{id,effective_status}",
+        "id,account_id,status,effective_status,adset{learning_stage_info},campaign{id,name,effective_status}",
     },
     token,
   );
@@ -106,8 +108,27 @@ const empty = {
   actions: [],
   action_values: [],
 };
-async function period(id: string, range: Range, token: string) {
+async function period(
+  id: string,
+  range: Range,
+  token: string,
+  campaignIds?: string[],
+) {
+  if (campaignIds?.length === 0)
+    return {
+      totals: metrics(empty),
+      daily: [],
+      totalsByCampaign: [],
+      dailyByCampaign: [],
+    };
   const params = {
+    ...(campaignIds
+      ? {
+          filtering: JSON.stringify([
+            { field: "campaign.id", operator: "IN", value: campaignIds },
+          ]),
+        }
+      : {}),
     fields,
     time_range: JSON.stringify(range),
     action_report_time: "conversion",
@@ -150,60 +171,82 @@ async function period(id: string, range: Range, token: string) {
 export async function readMeta(
   brandId: string,
   range: Range,
+  source = "",
 ): Promise<Snapshot> {
-  const binding = await brandBinding(brandId),
-    id = binding?.ad_account_id;
+  const { selected, slug } = await adsSource(brandId, source),
+    id = selected?.id;
   if (!id || !/^\d+$/.test(id))
     throw new StrategyError(
       "Asigna la cuenta publicitaria de esta marca en Métricas → Elegir cuentas.",
       409,
     );
-  const token = await metaAccessToken(),
-    time_range = JSON.stringify(range),
+  const token = await metaAccessToken();
+  const allCampaigns = await pages(
+    `act_${id}/campaigns`,
+    { fields: "id,name,objective,effective_status" },
+    token,
+  );
+  const campaignEntities = allCampaigns.filter((c) =>
+    campaignBelongsToBrand(slug, id, String(c.name || "")),
+  );
+  const campaignIds = campaignEntities.map((c) => String(c.id));
+  const filtered =
+    campaignEntities.length !== allCampaigns.length ||
+    slug === "mil-ideas" ||
+    slug === "little-joe";
+  const filter: Record<string, string> = filtered
+    ? {
+        filtering: JSON.stringify([
+          { field: "campaign.id", operator: "IN", value: campaignIds },
+        ]),
+      }
+    : {};
+  const time_range = JSON.stringify(range),
     params = {
+      ...filter,
       fields,
       time_range,
       action_report_time: "conversion",
       use_unified_attribution_setting: "true",
     };
-  const [account, current, insights, entities, campaignEntities] =
-    await Promise.all([
-      graph(
-        `act_${id}`,
-        { fields: "account_id,name,currency,timezone_name" },
-        token,
-      ),
-      period(id, range, token),
-      pages(
-        `act_${id}/insights`,
-        {
-          ...params,
-          fields: `${fields},ad_id,ad_name,campaign_id,campaign_name,adset_name`,
-          level: "ad",
-        },
-        token,
-      ),
-      pages(
-        `act_${id}/ads`,
-        {
-          fields:
-            "id,name,status,effective_status,created_time,campaign{id,name},adset{name,optimization_goal,destination_type,learning_stage_info},creative{thumbnail_url,image_url,video_id}",
-        },
-        token,
-      ),
-      pages(
-        `act_${id}/campaigns`,
-        { fields: "id,name,objective,effective_status" },
-        token,
-      ),
-    ]);
+  const [account, current, insights, entities] = await Promise.all([
+    graph(
+      `act_${id}`,
+      { fields: "account_id,name,currency,timezone_name" },
+      token,
+    ),
+    period(id, range, token, filtered ? campaignIds : undefined),
+    campaignIds.length
+      ? pages(
+          `act_${id}/insights`,
+          {
+            ...params,
+            fields: `${fields},ad_id,ad_name,campaign_id,campaign_name,adset_name`,
+            level: "ad",
+          },
+          token,
+        )
+      : Promise.resolve([]),
+    pages(
+      `act_${id}/ads`,
+      {
+        fields:
+          "id,name,status,effective_status,created_time,campaign{id,name},adset{name,optimization_goal,destination_type,learning_stage_info},creative{thumbnail_url,image_url,video_id}",
+      },
+      token,
+    ),
+  ]);
   if (String(account.account_id) !== id)
     throw new StrategyError(
       "La cuenta consultada no coincide con la marca.",
       502,
     );
   const byId = new Map(insights.map((x) => [String(x.ad_id), x])),
-    all = new Map(entities.map((x) => [String(x.id), x]));
+    all = new Map(
+      entities
+        .filter((x) => campaignIds.includes(String((x.campaign as Row)?.id)))
+        .map((x) => [String(x.id), x]),
+    );
   for (const x of insights)
     if (!all.has(String(x.ad_id)))
       all.set(String(x.ad_id), {
@@ -297,7 +340,12 @@ export async function readMeta(
   let comparison: Snapshot["comparison"] = null,
     comparisonError: string | undefined;
   try {
-    const prior = await period(id, priorRange, token);
+    const prior = await period(
+      id,
+      priorRange,
+      token,
+      filtered ? campaignIds : undefined,
+    );
     comparison = {
       range: priorRange,
       totals: prior.totals,
@@ -309,20 +357,23 @@ export async function readMeta(
     comparisonError =
       "No se pudo consultar el mes anterior. La lectura actual sí está disponible.";
   }
-  return {
-    schemaVersion: 2,
-    deliveryAt: new Date().toISOString(),
-    accountId: id,
-    accountName: String(account.name || id),
-    currency: String(account.currency || ""),
-    timezone: String(account.timezone_name || ""),
-    range,
-    totals: current.totals,
-    daily: current.daily,
-    campaigns: makeCampaigns(current),
-    comparison,
-    comparisonError,
-    ads,
-    at: new Date().toISOString(),
-  };
+  return scopeBrandSnapshot(
+    {
+      schemaVersion: 2,
+      deliveryAt: new Date().toISOString(),
+      accountId: id,
+      accountName: String(account.name || id),
+      currency: String(account.currency || ""),
+      timezone: String(account.timezone_name || ""),
+      range,
+      totals: current.totals,
+      daily: current.daily,
+      campaigns: makeCampaigns(current),
+      comparison,
+      comparisonError,
+      ads,
+      at: new Date().toISOString(),
+    },
+    slug,
+  );
 }
