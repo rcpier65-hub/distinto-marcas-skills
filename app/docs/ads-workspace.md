@@ -122,3 +122,26 @@ Imagen: `sha256:97cbfd6779377ce344acaa28db6720d8a5030e954a9a5b583c0a1dc825aed3c6
 Respaldo: `distinto-agencia:before-ads-design-95e4315f`. Archivos de despliegue en
 `/docker/distinto-agencia/ads-design-95e4315f`. Compile local y overlay Linux; hashes
 de compose/app.env y tres redes intactos. Revalidar `/api/version` antes de continuar.
+
+## Chat flotante central — 8 de diciembre
+
+Producción `7dad7bb3`, sobre `95e4315f` y su documentación posterior. El asistente
+abre una ventana glass centrada sin backdrop ni bloqueo del panel. Se puede mover
+por la cabecera (puntero o flechas), centrar, minimizar y restaurar sin perder el
+borrador, la respuesta o una consulta en curso. Escape minimiza. Enter envía;
+Shift+Enter conserva salto de línea. Un fallo devuelve el texto al compositor.
+Al cambiar de marca mantiene el aislamiento anterior: se cierra la conversación
+de la marca previa. No se habilitaron herramientas de escritura ni gasto en Meta.
+
+Build, TypeScript y lint del componente aprobados. Chrome real en candidato y
+producción a 1440, 768 y 390 px verificó posición central, límites de arrastre,
+teclado, panel utilizable, minimizar/restaurar borrador y respuesta, error recuperable
+y cierre. Para estas pruebas de interfaz se interceptó únicamente POST de chat
+con respuestas simuladas en el navegador: no se enviaron al agente ni se guardaron
+en la base. No se usaron sesiones de integrantes reales. Capturas en
+`output/ads-chat-dic08/produccion/` del workspace principal.
+
+Imagen activa `sha256:a5e6c5770ff47cf822dc2723374a4a262696fd30256766e60e432740b3e9eca0`.
+Retorno `distinto-agencia:before-ads-chat-7dad7bb3`. Fuente y overlay compilado
+localmente en `/docker/distinto-agencia/ads-chat-7dad7bb3`; compose/app.env y las
+tres redes conservados. Revalidar `/api/version` antes de modificar o publicar.
