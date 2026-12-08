@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   useCallback,
+  useSyncExternalStore,
   type FormEvent,
 } from "react";
 import Link from "next/link";
@@ -64,6 +65,9 @@ const at = (s: string) =>
     minute: "2-digit",
   });
 const labels = { mensajes: "conversación", leads: "lead", compras: "compra" };
+const subscribeToClient = () => () => {};
+const clientReady = () => true;
+const serverNotReady = () => false;
 async function json(r: Response) {
   const d = await r.json();
   if (!r.ok) throw Error(d.error || "No se pudo completar. Intenta otra vez.");
@@ -1232,6 +1236,11 @@ function AgentChat({
   contextLoading: boolean;
   onRefresh: () => unknown;
 }) {
+  const hydrated = useSyncExternalStore(
+    subscribeToClient,
+    clientReady,
+    serverNotReady,
+  );
   const [expanded, setExpanded] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [pendingPrompt, setPendingPrompt] = useState("");
@@ -1459,7 +1468,7 @@ function AgentChat({
           onChange={(e) => setPrompt(e.target.value)}
           maxLength={3000}
           rows={1}
-          disabled={busy}
+          disabled={!hydrated || busy}
           onKeyDown={(e) => {
             if (
               e.key === "Enter" &&
