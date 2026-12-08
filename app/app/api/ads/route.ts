@@ -6,14 +6,19 @@ import {
   saveSettings,
   manager,
 } from "@/lib/ads/server";
-import { dateRangeSchema, settingsSchema, evaluate } from "@/lib/ads/model";
+import { dateRangeSchema, settingsSchema, ready } from "@/lib/ads/model";
+import {
+  campaigns,
+  scopeSnapshot,
+  evaluateCampaigns,
+} from "@/lib/ads/analysis";
 import {
   brandAccess,
   body,
   failure,
   StrategyError,
 } from "@/lib/estrategia/access";
-import { strategyDB } from "@/lib/estrategia/db";
+import { strategyDB, transaction } from "@/lib/estrategia/db";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const querySchema = z.object({
@@ -48,6 +53,16 @@ const input = z.discriminatedUnion("action", [
     action: z.literal("simulate"),
     marca: z.string(),
     range: dateRangeSchema,
+    campaignId: z.string().regex(/^\d*$/).default(""),
+  }),
+  z.object({
+    action: z.literal("select"),
+    marca: z.string(),
+    range: dateRangeSchema,
+    campaignId: z.string().regex(/^\d+$/),
+    items: z
+      .array(z.object({ id: z.uuid(), fingerprint: z.string().max(100) }))
+      .max(10),
   }),
   z.object({
     action: z.literal("link"),
@@ -69,7 +84,10 @@ export async function POST(req: Request) {
     if (d.action === "simulate") {
       manager(a);
       const w = await load(a, d.marca, d.range),
-        decisions = evaluate(w.snapshot, w.settings);
+        scoped = scopeSnapshot(w.snapshot, d.campaignId);
+      if (d.campaignId && !scoped)
+        throw new StrategyError("Campaña fuera de esta cuenta.", 404);
+      const decisions = evaluateCampaigns(scoped, w.settings);
       await strategyDB().query(
         "INSERT INTO ads_activity(marca_id,actor_id,action,detail) VALUES($1,$2,$3,$4)",
         [
@@ -78,6 +96,7 @@ export async function POST(req: Request) {
           "Simulación",
           JSON.stringify({
             range: d.range,
+            campaignId: d.campaignId,
             decisions,
             execution: "Sin cambios en Meta",
           }),
@@ -87,6 +106,67 @@ export async function POST(req: Request) {
         { ok: true, decisions },
         { headers: { "Cache-Control": "no-store" } },
       );
+    }
+    if (d.action === "select") {
+      manager(a);
+      const w = await load(a, d.marca, d.range);
+      if (
+        !w.snapshot ||
+        !campaigns(w.snapshot).some((c) => c.id === d.campaignId)
+      )
+        throw new StrategyError(
+          "Consulta una campaña de esta cuenta primero.",
+          404,
+        );
+      if (
+        d.items.length > w.settings.maxTests ||
+        new Set(d.items.map((i) => i.id)).size !== d.items.length
+      )
+        throw new StrategyError(
+          `Selecciona hasta ${w.settings.maxTests} videos por tanda.`,
+          422,
+        );
+      for (const item of d.items) {
+        const c = w.contents.find((c) => c.id === item.id);
+        if (!c || !ready(c) || c.fingerprint !== item.fingerprint)
+          throw new StrategyError(
+            "Un video cambió o no está editado y aprobado para Ads. Actualiza la biblioteca.",
+            409,
+          );
+      }
+      await transaction(async (db) => {
+        await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          `ads-selection:${w.brand.id}`,
+        ]);
+        await db.query(
+          "UPDATE ads_content_state s SET target_campaign_id=NULL,selected_fingerprint=NULL,selected_at=NULL FROM publicaciones p WHERE p.id=s.publicacion_id AND p.marca_id=$1 AND s.target_campaign_id=$2",
+          [w.brand.id, d.campaignId],
+        );
+        for (const item of d.items) {
+          const r = await db.query(
+            `UPDATE ads_content_state s SET target_campaign_id=$1,selected_fingerprint=$2,selected_at=now(),updated_at=now() FROM publicaciones p WHERE s.publicacion_id=$3 AND p.marca_id=$4 AND s.fingerprint=$2 AND s.approved_fingerprint=$2 AND s.ad_id IS NULL AND p.id=s.publicacion_id AND p.editado=true AND (p.video_aprobado=true OR p.aprobado_cliente_at IS NOT NULL) AND p.archived_at IS NULL AND p.estado<>'archivado' AND EXISTS(SELECT 1 FROM unnest(p.objetivos) o WHERE lower(trim(o)) IN ('anuncio','ads'))`,
+            [d.campaignId, item.fingerprint, item.id, w.brand.id],
+          );
+          if (!r.rowCount)
+            throw new StrategyError(
+              "El contenido cambió mientras seleccionabas. Actualiza e inténtalo otra vez.",
+              409,
+            );
+        }
+        await db.query(
+          "INSERT INTO ads_activity(marca_id,actor_id,action,detail) VALUES($1,$2,$3,$4)",
+          [
+            w.brand.id,
+            a.user.id,
+            "Tanda preparada",
+            JSON.stringify({
+              campaignId: d.campaignId,
+              contentIds: d.items.map((i) => i.id),
+              execution: "Selección guardada; sin publicación ni gasto en Meta",
+            }),
+          ],
+        );
+      });
     }
     if (d.action === "link") {
       manager(a);

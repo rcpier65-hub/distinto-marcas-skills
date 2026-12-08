@@ -13,6 +13,15 @@ export const settingsSchema = z
     maxIncreasePercent: z.number().int().min(1).max(30).default(10),
     redistribute: z.boolean().default(true),
     increase: z.boolean().default(true),
+    campaignTargets: z
+      .record(
+        z.string().regex(/^\d+$/),
+        z.object({
+          targetCost: z.number().positive().max(1000000).nullable(),
+          role: z.enum(["principal", "pruebas"]).default("principal"),
+        }),
+      )
+      .default({}),
   })
   .strict();
 export type Settings = z.infer<typeof settingsSchema>;
@@ -37,6 +46,7 @@ export type Metrics = {
   ctr: number | null;
   frequency: number | null;
   roas: number | null;
+  revenue?: number | null;
 };
 export type Ad = {
   id: string;
@@ -48,6 +58,48 @@ export type Ad = {
   image: string | null;
   metrics: Metrics;
   stage?: string;
+  videoId?: string | null;
+  createdAt?: string | null;
+  destination?: string | null;
+  optimizationGoal?: string | null;
+};
+export type Campaign = {
+  id: string;
+  name: string;
+  objective: string;
+  status: string;
+  goals: string[];
+  destinations: string[];
+  metrics: Metrics;
+  daily: ({ date: string } & Metrics)[];
+};
+export type CommerceTotals = {
+  orders: number;
+  revenue: number;
+  currency: string | null;
+};
+export type Commerce = {
+  state: "ready" | "error" | "unconfigured";
+  at: string;
+  error?: string;
+  scope: "last_visit_utm";
+  totals: CommerceTotals;
+  campaigns: Record<string, CommerceTotals>;
+  ads: Record<string, CommerceTotals>;
+  daily: {
+    date: string;
+    campaignId: string;
+    orders: number;
+    revenue: number;
+  }[];
+};
+export type Comparison = {
+  range: Range;
+  totals: Metrics;
+  daily: ({ date: string } & Metrics)[];
+  campaigns: Campaign[];
+  at: string;
+  commerce?: Commerce;
 };
 export type Snapshot = {
   accountId: string;
@@ -59,6 +111,11 @@ export type Snapshot = {
   daily: ({ date: string } & Metrics)[];
   ads: Ad[];
   at: string;
+  schemaVersion?: number;
+  campaigns?: Campaign[];
+  comparison?: Comparison | null;
+  comparisonError?: string;
+  commerce?: Commerce;
 };
 export type Content = {
   id: string;
@@ -72,6 +129,8 @@ export type Content = {
   stage: string;
   createdAt: string;
   adId: string | null;
+  targetCampaignId?: string | null;
+  selectedFingerprint?: string | null;
 };
 export const number = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -109,6 +168,11 @@ export function metrics(v: Record<string, unknown> | null): Metrics {
     ctr: number(v?.inline_link_click_ctr),
     frequency: number(v?.frequency),
     roas: action(v?.purchase_roas, [
+      "omni_purchase",
+      "purchase",
+      "offsite_conversion.fb_pixel_purchase",
+    ]),
+    revenue: action(v?.action_values, [
       "omni_purchase",
       "purchase",
       "offsite_conversion.fb_pixel_purchase",

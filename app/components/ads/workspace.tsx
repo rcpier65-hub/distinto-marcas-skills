@@ -18,27 +18,37 @@ import {
   SlidersHorizontal,
   Video,
   Check,
-  ChevronRight,
   X,
   ArrowUp,
   ChevronDown,
   PauseCircle,
   Activity,
-  TrendingUp,
   LayoutGrid,
   Megaphone,
   Minus,
 } from "lucide-react";
 import {
   queue,
-  result,
-  evaluate,
   type Settings,
   type Range,
   type Decision,
 } from "@/lib/ads/model";
 import type { AdsBrand, Workspace } from "@/lib/ads/server";
+import {
+  campaigns,
+  campaignOutcome,
+  objectiveLabel,
+  scopeSnapshot,
+  evaluateCampaigns,
+} from "@/lib/ads/analysis";
+import {
+  CampaignChart,
+  ActiveCreatives,
+  ShopifyResults,
+  TestWorkflow,
+} from "./insights";
 import "./workspace.css";
+import "./insights.css";
 const today = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Lima",
@@ -64,7 +74,12 @@ const at = (s: string) =>
     hour: "2-digit",
     minute: "2-digit",
   });
-const labels = { mensajes: "conversación", leads: "lead", compras: "compra" };
+const labels = {
+  mensajes: "mensaje",
+  leads: "lead",
+  compras: "compra",
+  clics: "clic",
+};
 const subscribeToClient = () => () => {};
 const clientReady = () => true;
 const serverNotReady = () => false;
@@ -152,6 +167,7 @@ function BrandWorkspace({
   const [tab, setTab] = useState("resumen"),
     [upload, setUpload] = useState(false),
     [decisions, setDecisions] = useState<Decision[] | null>(null);
+  const [campaignId, setCampaignId] = useState("");
   const generation = useRef(0);
   const reload = useCallback(async () => {
     const n = ++generation.current;
@@ -215,9 +231,23 @@ function BrandWorkspace({
       setBusy(false);
     }
   }
-  const s = w?.snapshot,
+  const campaignList = campaigns(w?.snapshot),
+    campaign = campaignList.find((c) => c.id === campaignId),
+    selectedId = campaign?.id || "";
+  const s = scopeSnapshot(w?.snapshot, selectedId),
     c = s?.currency || w?.budgetCurrency || "PEN",
-    r = s ? result(s.totals, w!.settings) : null;
+    outcome = campaign
+      ? campaignOutcome(campaign)
+      : w?.settings.objective || "mensajes",
+    r = s
+      ? outcome === "compras"
+        ? s.totals.purchases
+        : outcome === "leads"
+          ? s.totals.leads
+          : outcome === "clics"
+            ? s.totals.clicks
+            : s.totals.conversations
+      : null;
   const active = s?.ads.filter((a) => a.status === "ACTIVE").length ?? null,
     ready = w ? queue(w.contents, w.settings) : [];
   return (
@@ -289,6 +319,43 @@ function BrandWorkspace({
           ))}
         </nav>
       </div>
+      {w?.binding?.accountId && (
+        <div className="ads-campaign-selector">
+          <label htmlFor="ads-campaign">
+            Campaña
+            <select
+              id="ads-campaign"
+              value={selectedId}
+              onChange={(e) => {
+                setCampaignId(e.target.value);
+                setDecisions(null);
+              }}
+              disabled={loading || busy}
+            >
+              <option value="">Todas las campañas de esta cuenta</option>
+              {campaignList.map((c) => (
+                <option value={c.id} key={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div>
+            <strong>
+              {campaign
+                ? objectiveLabel(campaign)
+                : "Resultados de la cuenta completa"}
+            </strong>
+            <small>
+              {campaign
+                ? campaign.status === "ACTIVE"
+                  ? "Campaña activa"
+                  : "Campaña no activa"
+                : "Elige una campaña para separar objetivos y marcas."}
+            </small>
+          </div>
+        </div>
+      )}
       {error && (
         <div role="alert" className="ads-alert">
           {error}
@@ -336,17 +403,33 @@ function BrandWorkspace({
                     }
                   />
                   <Metric
-                    title="Conversaciones de anuncios"
-                    value={count(s?.totals.conversations)}
-                    detail="Atribuidas por Meta · no son todos los mensajes"
+                    title={
+                      outcome === "compras"
+                        ? "Compras atribuidas"
+                        : outcome === "leads"
+                          ? "Leads atribuidos"
+                          : outcome === "clics"
+                            ? "Clics en anuncios"
+                            : "Mensajes de anuncios"
+                    }
+                    value={count(r)}
+                    detail={
+                      outcome === "mensajes"
+                        ? "Conversaciones atribuidas por Meta"
+                        : "Resultado de Meta · periodo seleccionado"
+                    }
                   />
                   <Metric
-                    title={`Costo por ${labels[w.settings.objective]}`}
+                    title={`Costo por ${labels[outcome]}`}
                     value={money(
                       r && s?.totals.spend != null ? s.totals.spend / r : null,
                       c,
                     )}
-                    detail="Según el objetivo de esta marca"
+                    detail={
+                      campaign
+                        ? objectiveLabel(campaign)
+                        : "Selecciona una campaña para ver su objetivo"
+                    }
                   />
                   <Metric
                     title="Anuncios activos"
@@ -358,16 +441,20 @@ function BrandWorkspace({
                   <section className="ads-panel">
                     <div className="ads-section-head">
                       <div>
-                        <h2>Conversaciones por día</h2>
+                        <h2>Resultados por día</h2>
                         <p>
                           {s
-                            ? `${s.accountName} · horario ${s.timezone}`
+                            ? `${s.timezone} · ${campaign ? "Campaña seleccionada" : "Cuenta completa"}`
                             : "Datos de la cuenta publicitaria"}
                         </p>
                       </div>
                       <span className="ads-badge">Meta Ads</span>
                     </div>
-                    <DailyChart snapshot={s} />
+                    <CampaignChart
+                      key={`${selectedId}:${range.since}:${range.until}`}
+                      snapshot={s}
+                      campaign={campaign}
+                    />
                     <div className="ads-submetrics">
                       <span>
                         Alcance <strong>{count(s?.totals.reach)}</strong>
@@ -391,30 +478,11 @@ function BrandWorkspace({
                       </span>
                     </div>
                   </section>
-                  <section className="ads-panel ads-next">
-                    <p className="ads-eyebrow">SIGUIENTE PASO</p>
-                    <div className="ads-next-number">
-                      {ready.length}
-                      <span>contenidos aprobados</span>
-                    </div>
-                    <p>
-                      Se incorporan desde Publicaciones cuando son anuncios,
-                      están editados y aprobados.
-                    </p>
-                    <div className="ads-flow">
-                      <span>Contenido</span>
-                      <ChevronRight size={14} />
-                      <span>Prueba</span>
-                      <ChevronRight size={14} />
-                      <span>Ganador</span>
-                    </div>
-                    <button onClick={() => setTab("contenidos")}>
-                      Revisar la cola
-                      <ArrowUpRight size={17} />
-                    </button>
-                    <small>Publicación automática apagada</small>
-                  </section>
+                  <ActiveCreatives w={w} snapshot={s} />
                 </div>
+                {w.integrations.shopify && (
+                  <ShopifyResults snapshot={s} campaignId={selectedId} />
+                )}
                 <section className="ads-panel">
                   <div className="ads-section-head">
                     <div>
@@ -452,7 +520,7 @@ function BrandWorkspace({
                               ? "Conexión existente"
                               : "Pendiente"
                           }
-                          text="Ventas disponibles en Reportes. Falta atribuirlas por anuncio y separar la tienda compartida; no se presentan como ROAS de Ads."
+                          text="El panel superior identifica pedidos por la última visita con UTM de campaña y anuncio. Las compras sin esos identificadores no se asignan a Ads."
                           href="/reportes"
                         />
                         <Integration
@@ -644,75 +712,139 @@ function BrandWorkspace({
                     Meta no reporta anuncios para este periodo.
                   </div>
                 ) : (
-                  [...new Set(s.ads.map((a) => a.campaignId))].map((id) => (
-                    <div className="ads-campaign" key={id}>
-                      <h3>
-                        {s.ads.find((a) => a.campaignId === id)?.campaign ||
-                          "Sin campaña identificada"}
-                      </h3>
-                      {s.ads
-                        .filter((a) => a.campaignId === id)
-                        .map((a) => (
-                          <div className="ads-ad-row" key={a.id}>
-                            {a.image ? (
-                              <img src={a.image} alt="" loading="lazy" />
-                            ) : (
-                              <span className="ads-ad-placeholder">
-                                <Video size={20} />
-                              </span>
-                            )}
-                            <div className="ads-ad-name">
-                              <strong>{a.name}</strong>
-                              <small>{a.adset}</small>
-                              <span className="ads-badge">
-                                {(
-                                  {
-                                    ACTIVE: "Activo",
-                                    PAUSED: "Pausado",
-                                    CAMPAIGN_PAUSED: "Campaña pausada",
-                                    ADSET_PAUSED: "Conjunto pausado",
-                                    DISAPPROVED: "Rechazado",
-                                    PENDING_REVIEW: "En revisión",
-                                  } as Record<string, string>
-                                )[a.status] || a.status}
-                              </span>
+                  campaignList
+                    .filter((c) => !selectedId || c.id === selectedId)
+                    .map(({ id }) => (
+                      <div className="ads-campaign" key={id}>
+                        <h3>{campaignList.find((c) => c.id === id)?.name}</h3>
+                        <p>
+                          {objectiveLabel(
+                            campaignList.find((c) => c.id === id)!,
+                          )}{" "}
+                          ·{" "}
+                          {campaignList.find((c) => c.id === id)?.status ===
+                          "ACTIVE"
+                            ? "Activa"
+                            : "No activa"}
+                        </p>
+                        <button
+                          onClick={() => {
+                            setCampaignId(id);
+                            setDecisions(null);
+                            setTab("resumen");
+                          }}
+                        >
+                          Ver resultados de esta campaña{" "}
+                          <ArrowUpRight size={14} />
+                        </button>
+                        {s.ads
+                          .filter((a) => a.campaignId === id)
+                          .map((a) => (
+                            <div className="ads-ad-row" key={a.id}>
+                              {a.image ? (
+                                <img src={a.image} alt="" loading="lazy" />
+                              ) : (
+                                <span className="ads-ad-placeholder">
+                                  <Video size={20} />
+                                </span>
+                              )}
+                              <div className="ads-ad-name">
+                                <strong>{a.name}</strong>
+                                <small>{a.adset}</small>
+                                <span className="ads-badge">
+                                  {(
+                                    {
+                                      ACTIVE: "Activo",
+                                      PAUSED: "Pausado",
+                                      CAMPAIGN_PAUSED: "Campaña pausada",
+                                      ADSET_PAUSED: "Conjunto pausado",
+                                      DISAPPROVED: "Rechazado",
+                                      PENDING_REVIEW: "En revisión",
+                                    } as Record<string, string>
+                                  )[a.status] || a.status}
+                                </span>
+                              </div>
+                              <div>
+                                <small>Inversión</small>
+                                <strong>{money(a.metrics.spend, c)}</strong>
+                              </div>
+                              <div>
+                                <small>Conversaciones</small>
+                                <strong>
+                                  {count(a.metrics.conversations)}
+                                </strong>
+                              </div>
+                              <a
+                                aria-label={`Ver ${a.name} en Meta`}
+                                target="_blank"
+                                rel="noreferrer"
+                                href={`https://adsmanager.facebook.com/adsmanager/manage/ads?act=${s.accountId}&selected_ad_ids=${a.id}`}
+                              >
+                                <ArrowUpRight size={18} />
+                              </a>
                             </div>
-                            <div>
-                              <small>Inversión</small>
-                              <strong>{money(a.metrics.spend, c)}</strong>
-                            </div>
-                            <div>
-                              <small>Conversaciones</small>
-                              <strong>{count(a.metrics.conversations)}</strong>
-                            </div>
-                            <a
-                              aria-label={`Ver ${a.name} en Meta`}
-                              target="_blank"
-                              rel="noreferrer"
-                              href={`https://adsmanager.facebook.com/adsmanager/manage/ads?act=${s.accountId}&selected_ad_ids=${a.id}`}
-                            >
-                              <ArrowUpRight size={18} />
-                            </a>
-                          </div>
-                        ))}
-                    </div>
-                  ))
+                          ))}
+                      </div>
+                    ))
                 )}
               </section>
             )}
             {tab === "reglas" && (
-              <Rules
-                key={`${w.brand.id}:${w.revision}`}
-                w={w}
-                busy={busy}
-                onSave={(settings) =>
-                  action({ action: "settings", settings, revision: w.revision })
-                }
-                onSimulate={() => action({ action: "simulate", range })}
-                decisions={
-                  decisions ?? evaluate(s ?? null, w.settings, w.loadedAt)
-                }
-              />
+              <>
+                <TestWorkflow
+                  key={`${selectedId}:${w.loadedAt}`}
+                  w={w}
+                  snapshot={s}
+                  campaign={campaign}
+                  onAction={action}
+                  busy={busy}
+                />
+                <details className="ads-advanced-rules">
+                  <summary>Reglas y evaluación detallada</summary>
+                  <Rules
+                    key={`${w.brand.id}:${w.revision}`}
+                    w={w}
+                    busy={busy}
+                    onSave={(settings) =>
+                      action({
+                        action: "settings",
+                        settings,
+                        revision: w.revision,
+                      })
+                    }
+                    onSimulate={() =>
+                      action({
+                        action: "simulate",
+                        range,
+                        campaignId: selectedId,
+                      })
+                    }
+                    decisions={
+                      decisions ??
+                      evaluateCampaigns(s ?? null, w.settings, w.loadedAt)
+                    }
+                  />
+                </details>
+                <button
+                  className="ads-primary"
+                  disabled={busy || !w.canManage || !s}
+                  onClick={() =>
+                    action({
+                      action: "simulate",
+                      range,
+                      campaignId: selectedId,
+                    })
+                  }
+                >
+                  <Play size={15} /> Evaluar ahora
+                </button>
+                {decisions && (
+                  <p role="status">
+                    {decisions.length} anuncios evaluados. Abre «Reglas y
+                    evaluación detallada» para ver las recomendaciones.
+                  </p>
+                )}
+              </>
             )}
             {tab === "actividad" && (
               <section className="ads-panel">
@@ -785,6 +917,7 @@ function BrandWorkspace({
         slug={slug}
         brandName={brandName}
         range={range}
+        campaignId={selectedId}
         contextLoading={loading}
         onRefresh={() => reload()}
       />
@@ -831,72 +964,6 @@ function Integration({
         </Link>
       )}
     </article>
-  );
-}
-function DailyChart({
-  snapshot: s,
-}: {
-  snapshot: Workspace["snapshot"] | undefined;
-}) {
-  if (!s)
-    return (
-      <div className="ads-chart-empty">
-        <TrendingUp size={28} />
-        <p>Consulta Meta para ver la evolución diaria.</p>
-      </div>
-    );
-  const days = [];
-  for (
-    let t = Date.parse(s.range.since);
-    t <= Date.parse(s.range.until);
-    t += 86400000
-  ) {
-    const date = new Date(t).toISOString().slice(0, 10),
-      row = s.daily.find((x) => x.date === date);
-    days.push({ date, n: row ? row.conversations : 0 });
-  }
-  const max = Math.max(1, ...days.map((x) => x.n ?? 0));
-  return (
-    <>
-      <div
-        className="ads-chart"
-        role="img"
-        aria-label="Conversaciones atribuidas por día"
-      >
-        <div className="ads-chart-scale">
-          <span>{max}</span>
-          <span>0</span>
-        </div>
-        {days.map((x) => (
-          <div
-            className="ads-bar-wrap"
-            key={x.date}
-            title={`${x.date}: ${x.n === null ? "sin dato" : x.n + " conversaciones"}`}
-          >
-            <div
-              className="ads-bar"
-              style={{
-                height:
-                  x.n === null ? "3px" : `${Math.max(1, (x.n / max) * 100)}%`,
-                opacity: x.n === null ? 0.25 : 1,
-              }}
-            />
-            <small>{days.length <= 14 ? x.date.slice(8) : ""}</small>
-          </div>
-        ))}
-      </div>
-      <details className="ads-chart-table">
-        <summary>Ver cifras por día</summary>
-        <div>
-          {days.map((x) => (
-            <p key={x.date}>
-              <span>{x.date}</span>
-              <strong>{count(x.n)}</strong>
-            </p>
-          ))}
-        </div>
-      </details>
-    </>
   );
 }
 function Rules({
@@ -1220,6 +1287,7 @@ function AgentChat({
   slug,
   brandName,
   range,
+  campaignId,
   contextLoading,
   onRefresh,
 }: {
@@ -1227,6 +1295,7 @@ function AgentChat({
   slug: string;
   brandName: string;
   range: Range;
+  campaignId: string;
   contextLoading: boolean;
   onRefresh: () => unknown;
 }) {
@@ -1313,7 +1382,12 @@ function AgentChat({
       const d = await fetch("/api/ads/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ marca: slug, prompt: message, range }),
+        body: JSON.stringify({
+          marca: slug,
+          prompt: message,
+          range,
+          campaignId,
+        }),
       }).then(json);
       setLocalHistory((old) => [...old, d.message]);
       void onRefresh();

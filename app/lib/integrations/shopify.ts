@@ -42,12 +42,16 @@ async function token(): Promise<{ token: string; shop: string }> {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function gql(query: string): Promise<any> {
+export async function shopifyAdsQuery(query: string, variables: Record<string, unknown>): Promise<any> {
+  return gql(query, variables, '2026-10')
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function gql(query: string, variables?: Record<string, unknown>, api = API): Promise<any> {
   const t = await token()
-  const r = await fetch(`https://${t.shop}/admin/api/${API}/graphql.json`, {
+  const r = await fetch(`https://${t.shop}/admin/api/${api}/graphql.json`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': t.token },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query, variables }),
     signal: AbortSignal.timeout(30000),
   })
   const j = await r.json().catch(() => ({}))

@@ -18,6 +18,7 @@ import {
   type Settings,
 } from "./model";
 import { readMeta } from "./meta";
+import { attachCommerce } from "./shopify";
 export async function adsActor(req?: Request) {
   if (req && req.method !== "GET") {
     const o = req.headers.get("origin");
@@ -61,10 +62,10 @@ export async function brands(a: Actor) {
 }
 export async function content(brandId: string): Promise<Content[]> {
   const { rows } = await strategyDB().query(
-    `SELECT p.id,p.nombre,p.editado,p.video_aprobado,p.aprobado_cliente_at,p.video_con_musica_url,p.video_sin_musica_url,p.portada_editada_url,p.created_at,s.fingerprint,s.approved_fingerprint,s.stage,s.ad_id
+    `SELECT p.id,p.nombre,p.editado,p.video_aprobado,p.aprobado_cliente_at,p.video_con_musica_url,p.video_sin_musica_url,p.portada_editada_url,p.created_at,s.fingerprint,s.approved_fingerprint,s.stage,s.ad_id,s.target_campaign_id,s.selected_fingerprint
  FROM publicaciones p JOIN ads_content_state s ON s.publicacion_id=p.id
  WHERE p.marca_id=$1 AND p.archived_at IS NULL AND p.estado <> 'archivado'
- AND (coalesce(p.objetivos,'{}') && ARRAY['Anuncio','Ads','ADS'] OR coalesce(p.tipo_contenido,'{}') && ARRAY['ADS','Ads','Reel Anuncio']) ORDER BY p.created_at DESC`,
+ AND EXISTS (SELECT 1 FROM unnest(p.objetivos) o WHERE lower(trim(o)) IN ('anuncio','ads')) ORDER BY p.created_at DESC`,
     [brandId],
   );
   return rows.map((p) => ({
@@ -81,6 +82,8 @@ export async function content(brandId: string): Promise<Content[]> {
     stage: p.stage,
     createdAt: new Date(p.created_at).toISOString(),
     adId: p.ad_id,
+    targetCampaignId: p.target_campaign_id,
+    selectedFingerprint: p.selected_fingerprint,
   }));
 }
 export async function load(a: Actor, slug: string, range: Range) {
@@ -186,6 +189,7 @@ export async function refresh(a: Actor, slug: string, range: Range) {
         429,
       );
     const data = await readMeta(b.id, range);
+    if (slug === "little-joe") await attachCommerce(data);
     const current = await brandBinding(b.id);
     if (current?.ad_account_id !== data.accountId)
       throw new StrategyError(

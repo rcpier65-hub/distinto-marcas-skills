@@ -1,0 +1,558 @@
+.ads-campaign-selector {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 0 0 14px;
+  padding: 8px 14px;
+  background: #ffffffa8;
+  border: 1px solid #fff;
+  border-radius: 16px;
+  box-shadow: 0 3px 14px #39216004;
+  backdrop-filter: blur(16px);
+}
+.ads-campaign-selector label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  color: var(--ads-muted);
+  font-size: 11px;
+}
+.ads-campaign-selector select {
+  padding: 7px 10px;
+  max-width: 630px;
+  font-size: 12px;
+}
+.ads-campaign-selector > div {
+  display: grid;
+  gap: 1px;
+  min-width: 170px;
+  font-size: 12px;
+}
+.ads-campaign-selector small {
+  font-size: 10px;
+}
+.ads-chart-options {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.ads-chart-options select {
+  max-width: 240px;
+  padding: 6px 9px;
+  font-size: 11px;
+}
+.ads-chart-modes {
+  display: flex;
+  gap: 3px;
+  background: #f4effa;
+  border-radius: 10px;
+  padding: 3px;
+}
+.ads-chart-modes button {
+  padding: 5px 8px;
+  border: 0;
+  background: transparent;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.ads-chart-modes button[aria-pressed="true"] {
+  background: white;
+  color: #743bd1;
+  box-shadow: 0 2px 5px #6c448912;
+}
+.ads-chart-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-height: 32px;
+  font-size: 10px;
+  padding: 5px 0 6px;
+  color: var(--ads-muted);
+}
+.ads-chart-readout strong {
+  font-size: 20px;
+  color: #6e36c9;
+}
+.ads-chart-readout .ads-prior-key {
+  color: #167c96;
+  margin-left: auto;
+}
+.ads-comparison-note {
+  font-size: 10px;
+  padding: 3px 0;
+  color: #777385;
+}
+.ads-comparison-note b {
+  margin-left: 8px;
+  color: #6b43ac;
+}
+.ads-chart-canvas {
+  height: 140px;
+  position: relative;
+  margin: 0 0 18px;
+  padding-top: 10px;
+}
+.ads-chart-canvas svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ads-chart-ceiling {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 9px;
+  color: #91869d;
+  pointer-events: none;
+}
+.ads-chart-hits {
+  position: absolute;
+  inset: 10px 0 0;
+  display: flex;
+}
+.ads-app .ads-chart-hits button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  position: relative;
+  align-items: flex-end;
+}
+.ads-app .ads-chart-hits button:hover,
+.ads-app .ads-chart-hits button.selected {
+  background: #9368d40b;
+  box-shadow:
+    inset 1px 0 #bca4dd36,
+    inset -1px 0 #bca4dd36;
+}
+.ads-chart-hits span {
+  position: absolute;
+  bottom: -18px;
+  font-size: 9px;
+  color: #8b7d9b;
+}
+.ads-chart-table {
+  font-size: 11px;
+}
+.ads-chart-table > div {
+  max-height: 180px;
+  overflow: auto;
+}
+.ads-chart-table p {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 0;
+}
+.ads-attribution-note {
+  display: block;
+  font-size: 10px;
+  line-height: 1.5;
+  margin-top: 9px;
+}
+.ads-live-creatives .ads-section-head {
+  margin-bottom: 8px;
+}
+.ads-live-creatives h2 {
+  font-size: 16px;
+}
+.ads-live-creatives .ads-badge {
+  font-size: 10px;
+}
+.ads-live-list {
+  max-height: 300px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ddd0f1 transparent;
+}
+.ads-live-item {
+  display: flex;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #eee8f6;
+}
+.ads-live-item:first-child {
+  padding-top: 0;
+}
+.ads-live-item:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.ads-live-item > div {
+  flex: 1;
+  min-width: 0;
+}
+.ads-live-item strong {
+  display: block;
+  font-size: 11px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ads-live-item small {
+  display: block;
+  font-size: 9px;
+  line-height: 1.6;
+}
+.ads-live-numbers {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  margin: 3px 0;
+  color: #552b93;
+}
+.ads-app .ads-live-thumb {
+  position: relative;
+  flex: 0 0 50px;
+  width: 50px;
+  height: 76px;
+  background: #f1eafa;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.ads-live-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ads-live-thumb > span {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  background: #fffdfd;
+  border-radius: 50%;
+  padding: 3px;
+}
+.ads-quality {
+  display: inline-flex;
+  font-size: 9px;
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: #f1edf6;
+  color: #7b6a90;
+  margin-top: 4px;
+}
+.ads-quality[data-tone="good"] {
+  background: #e4f7ed;
+  color: #23734f;
+}
+.ads-quality[data-tone="review"] {
+  background: #fff1e5;
+  color: #996031;
+}
+.ads-shopify {
+  padding: 12px 18px;
+  border: 1px solid #ffffffc9;
+  border-radius: 16px;
+  background: #ffffffb5;
+  backdrop-filter: blur(12px);
+  margin: -2px 0 16px;
+}
+.ads-shopify > strong {
+  font-size: 12px;
+}
+.ads-shopify > div {
+  display: flex;
+  gap: 28px;
+  flex-wrap: wrap;
+  margin: 5px 0;
+}
+.ads-shopify b {
+  font-size: 18px;
+  color: #38264f;
+}
+.ads-shopify b small {
+  font-size: 10px;
+  font-weight: 400;
+}
+.ads-shopify > small {
+  font-size: 10px;
+}
+.ads-workflow-steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding: 0;
+  margin: 14px 0;
+}
+.ads-workflow-steps li {
+  display: grid;
+  gap: 5px;
+  background: #f5f1fa;
+  border: 1px solid #ede4f8;
+  padding: 14px;
+  border-radius: 14px;
+  color: #9689a4;
+}
+.ads-workflow-steps b {
+  font-size: 12px;
+}
+.ads-workflow-steps small {
+  font-size: 10px;
+}
+.ads-workflow-steps li[data-done="true"] {
+  background: linear-gradient(130deg, #f1e9ff, #fbf8ff);
+  color: #7646bd;
+  border-color: #deccf7;
+}
+.ads-campaign-plan {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 12px;
+  align-items: end;
+  margin-top: 16px;
+}
+.ads-campaign-plan label {
+  font-size: 11px;
+}
+.ads-campaign-plan small {
+  grid-column: 1/-1;
+  font-size: 10px;
+}
+.ads-campaign-plan select,
+.ads-campaign-plan input {
+  font-size: 12px;
+  padding: 8px 10px;
+}
+.ads-campaign-plan button {
+  font-size: 11px;
+}
+.ads-workflow-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.ads-file-picker .ads-section-head p {
+  font-size: 11px;
+}
+.ads-file-search {
+  display: flex !important;
+  align-items: center;
+  border: 1px solid #e5dcec;
+  border-radius: 11px;
+  padding: 0 10px;
+  margin: 12px 0;
+  color: #a18aae;
+}
+.ads-file-search input {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 9px !important;
+  font-size: 12px !important;
+}
+.ads-files {
+  max-height: 370px;
+  overflow: auto;
+  margin: 10px 0 14px;
+  scrollbar-width: thin;
+}
+.ads-app .ads-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #ece4f4;
+  border-radius: 12px;
+  margin-bottom: 7px;
+  background: #fff9;
+  cursor: pointer;
+}
+.ads-file[data-selected="true"] {
+  border-color: #bfa0ed;
+  background: #f3ecff;
+}
+.ads-file input {
+  accent-color: #8a4ee6;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+.ads-file img,
+.ads-file-icon {
+  width: 38px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #f0e9f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ads-file > span:not(.ads-file-icon) {
+  flex: 1;
+  min-width: 0;
+}
+.ads-file b {
+  display: block;
+  font-size: 11px;
+}
+.ads-file small {
+  display: block;
+  font-size: 9px;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.ads-file-picker > .ads-primary {
+  font-size: 12px;
+}
+.ads-strategy-note,
+.ads-advanced-rules {
+  border: 1px solid #e6dcf2;
+  border-radius: 14px;
+  background: #ffffff86;
+  padding: 14px 18px;
+  margin: 0 0 16px;
+}
+.ads-strategy-note summary,
+.ads-advanced-rules > summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: #7243b2;
+}
+.ads-strategy-note p {
+  font-size: 12px;
+  line-height: 1.7;
+  margin-top: 12px;
+}
+.ads-strategy-note a {
+  font-size: 11px;
+  margin-top: 12px;
+}
+.ads-advanced-rules > .ads-panel {
+  margin-top: 16px;
+}
+.ads-campaign > button {
+  font-size: 11px;
+  margin: 8px 0 14px;
+}
+@media (min-width: 901px) {
+  .ads-overview-grid {
+    grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  }
+  .ads-live-creatives.compact {
+    display: block;
+  }
+  .ads-overview-grid .ads-section-head {
+    margin-bottom: 8px;
+  }
+  .ads-overview-grid .ads-panel {
+    padding: 18px;
+  }
+  .ads-overview-grid .ads-submetrics {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+  .ads-live-creatives.compact .ads-live-list {
+    max-height: 266px;
+  }
+}
+@media (min-width: 901px) and (max-height: 850px) {
+  .ads-chart-canvas {
+    height: 112px;
+  }
+  .ads-live-creatives.compact .ads-live-list {
+    max-height: 238px;
+  }
+  .ads-metrics article {
+    padding-top: 13px;
+    padding-bottom: 13px;
+  }
+  .ads-metrics strong {
+    font-size: 28px;
+  }
+  .ads-overview-grid .ads-panel {
+    padding: 16px;
+  }
+  .ads-overview-grid .ads-section-head h2 {
+    font-size: 16px;
+  }
+}
+@media (max-width: 900px) {
+  .ads-campaign-selector {
+    align-items: stretch;
+    gap: 6px;
+    flex-direction: column;
+  }
+  .ads-campaign-selector > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ads-campaign-selector label {
+    font-size: 10px;
+  }
+  .ads-campaign-selector select {
+    max-width: none;
+  }
+  .ads-overview-grid {
+    grid-template-columns: 1fr;
+  }
+  .ads-live-creatives.compact {
+    display: block;
+  }
+  .ads-workflow-grid {
+    grid-template-columns: 1fr;
+  }
+  .ads-live-list {
+    max-height: 260px;
+  }
+  .ads-chart-options {
+    flex-wrap: wrap;
+  }
+  .ads-chart-options select {
+    flex: 1;
+    max-width: none;
+  }
+  .ads-workflow-steps {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ads-campaign-plan {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ads-campaign-plan button {
+    grid-column: 1/-1;
+  }
+  .ads-file-picker {
+    min-width: 0;
+  }
+  .ads-shopify > div {
+    gap: 10px 20px;
+  }
+}
+@media (max-width: 480px) {
+  .ads-chart-modes span {
+    font-size: 9px;
+  }
+  .ads-chart-modes button {
+    padding: 5px 7px;
+  }
+  .ads-campaign-selector > div {
+    display: grid;
+  }
+  .ads-chart-readout .ads-prior-key {
+    margin-left: 0;
+  }
+  .ads-campaign-plan {
+    grid-template-columns: 1fr;
+  }
+  .ads-workflow-steps li {
+    padding: 10px;
+  }
+  .ads-live-creatives.compact .ads-live-list {
+    max-height: 270px;
+  }
+}
