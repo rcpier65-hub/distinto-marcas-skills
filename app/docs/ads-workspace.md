@@ -71,3 +71,28 @@ presupuestos ni envían mensajes externos. El fixture QA debe limpiarse al termi
 Publicación: build local; overlay .next sobre la imagen Linux activa. El VPS NO
 compila Next. Antes de promover, revalidar /api/version y hash de imagen, conservar
 compose/app.env y redes. El único cambio autorizado de entorno es la conexión Ads.
+
+## Publicación y comprobación final
+
+- Producción confirmada en `https://app.distintostudio.com/api/version`: `27126765`.
+  Se volvió a comprobar `b1328c9` y su imagen inmediatamente antes de promover.
+- Imagen activa: `sha256:13d7ce07c7b36897700822612d832f31d2dda5359f637ffe847cb06cfd8314fa`.
+  Respaldo de la imagen anterior: `distinto-agencia:before-ads-b1328c9`.
+  Fuente archivada en `/docker/distinto-agencia/ads-27126765/source-27126765.tar.gz`.
+- Compose y app.env conservaron sus hashes durante la promoción. Las redes
+  `distinto-agencia_default`, `distinto-agencia-supabase_default` y `transcriptor_net`
+  siguen conectadas. App conserva 2 CPU / 2 GB; agente separado 0.75 CPU / 768 MB.
+- Compilación, TypeScript, lint afectado, pruebas puras y pruebas API aprobadas.
+  Chrome real en producción a 1440 y 390 px pasó navegación, contenido, reglas,
+  diálogo de carga y chat, sin desborde horizontal ni errores de página.
+- Claude respondió por el endpoint de la app; otro usuario de la misma marca no
+  recibió su conversación. Login público responde 200; Ads anónimo redirige a login.
+- Meta respondió para TypHouse, Oral Beauty y Manrique. La cola de Manrique mostró
+  35 contenidos Ads, de los cuales 8 estaban editados y aprobados en esa lectura.
+  Es una instantánea, no un número fijo ni prueba de anuncios activos.
+- Se retiraron marcas, integrantes, usuarios Auth, archivos y contenedor de QA.
+  Se verificaron cero registros QA restantes; el agente de Ads permanece activo.
+  Las capturas quedan en `output/ads-dic08/produccion/` del workspace principal.
+- No se activó ejecución en Meta: se publicaron lectura, contenidos, chat y
+  simulación. Mensajes de todos los canales, Kommo y atribución de la tienda Shopify
+  compartida siguen pendientes. No se modificaron presupuestos ni anuncios reales.
