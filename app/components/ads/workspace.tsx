@@ -6,8 +6,6 @@ import {
   useState,
   useCallback,
   type FormEvent,
-  type PointerEvent as ReactPointerEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import Link from "next/link";
 import {
@@ -21,15 +19,14 @@ import {
   Check,
   ChevronRight,
   X,
-  Send,
+  ArrowUp,
+  ChevronDown,
   PauseCircle,
   Activity,
   TrendingUp,
   LayoutGrid,
   Megaphone,
-  GripHorizontal,
   Minus,
-  Scan,
 } from "lucide-react";
 import {
   queue,
@@ -122,7 +119,11 @@ export function AdsWorkspace({
           </span>
         </div>
         {slug ? (
-          <BrandWorkspace key={slug} slug={slug} />
+          <BrandWorkspace
+            key={slug}
+            slug={slug}
+            brandName={brands.find((b) => b.slug === slug)?.nombre || "Ads"}
+          />
         ) : (
           <p>No tienes marcas disponibles.</p>
         )}
@@ -130,7 +131,13 @@ export function AdsWorkspace({
     </div>
   );
 }
-function BrandWorkspace({ slug }: { slug: string }) {
+function BrandWorkspace({
+  slug,
+  brandName,
+}: {
+  slug: string;
+  brandName: string;
+}) {
   const [range, setRange] = useState<Range>(() => ({
     since: today().slice(0, 7) + "-01",
     until: today(),
@@ -141,9 +148,6 @@ function BrandWorkspace({ slug }: { slug: string }) {
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [tab, setTab] = useState("resumen"),
-    [chatView, setChatView] = useState<"closed" | "open" | "minimized">(
-      "closed",
-    ),
     [upload, setUpload] = useState(false),
     [decisions, setDecisions] = useState<Decision[] | null>(null);
   const generation = useRef(0);
@@ -222,14 +226,6 @@ function BrandWorkspace({ slug }: { slug: string }) {
           <h1>{w?.brand.nombre || "Ads"}</h1>
           <p>Del contenido a resultados que puedes medir.</p>
         </div>
-        <button
-          className="ads-chat-toggle"
-          aria-label="Asistente Ads"
-          onClick={() => setChatView("open")}
-        >
-          <MessageSquare size={18} />
-          Asistente Ads
-        </button>
       </header>
       <div className="ads-toolbar">
         <div className="ads-dates">
@@ -786,17 +782,14 @@ function BrandWorkspace({ slug }: { slug: string }) {
           }}
         />
       )}
-      {chatView !== "closed" && w && (
-        <AgentChat
-          w={w}
-          range={range}
-          minimized={chatView === "minimized"}
-          onMinimize={() => setChatView("minimized")}
-          onRestore={() => setChatView("open")}
-          onClose={() => setChatView("closed")}
-          onRefresh={() => reload()}
-        />
-      )}
+      <AgentChat
+        w={w}
+        slug={slug}
+        brandName={brandName}
+        range={range}
+        contextLoading={loading}
+        onRefresh={() => reload()}
+      />
     </>
   );
 }
@@ -1226,120 +1219,100 @@ function Upload({
 }
 function AgentChat({
   w,
+  slug,
+  brandName,
   range,
-  minimized,
-  onMinimize,
-  onRestore,
-  onClose,
+  contextLoading,
   onRefresh,
 }: {
-  w: Workspace;
+  w: Workspace | null;
+  slug: string;
+  brandName: string;
   range: Range;
-  minimized: boolean;
-  onMinimize: () => void;
-  onRestore: () => void;
-  onClose: () => void;
+  contextLoading: boolean;
   onRefresh: () => unknown;
 }) {
-  const [prompt, setPrompt] = useState(""),
-    [pendingPrompt, setPendingPrompt] = useState(""),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [history, setHistory] = useState(w.chat);
-  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [expanded, setExpanded] = useState(false);
+  const [prompt, setPrompt] = useState("");
+  const [pendingPrompt, setPendingPrompt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [elapsed, setElapsed] = useState(0);
+  const [localHistory, setLocalHistory] = useState<Workspace["chat"]>([]);
   const frame = useRef<HTMLElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const restore = useRef<HTMLButtonElement>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
-  const move = useCallback((dx: number, dy: number) => {
-    const rect = frame.current?.getBoundingClientRect();
-    if (!rect) return;
-    const view = window.visualViewport;
-    const left = view?.offsetLeft || 0,
-      top = view?.offsetTop || 0;
-    const right = left + (view?.width || window.innerWidth);
-    const bottom = top + (view?.height || window.innerHeight);
-    const x = Math.max(
-      left + 10 - rect.left,
-      Math.min(dx, right - 10 - rect.right),
-    );
-    const y = Math.max(
-      top + 10 - rect.top,
-      Math.min(dy, bottom - 10 - rect.bottom),
-    );
-    setPosition((p) => ({ x: p.x + x, y: p.y + y }));
-  }, []);
+  const startedAt = useRef(0);
+  const byId = new Map((w?.chat || []).map((m) => [m.id, m]));
+  localHistory.forEach((m) => byId.set(m.id, m));
+  const history = [...byId.values()].filter(
+    (m) => !(busy && m.state === "pending"),
+  );
+  const elapsedLabel = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
+
   useEffect(() => {
-    if (minimized) {
-      restore.current?.focus({ preventScroll: true });
-      return;
-    }
     const fit = () => {
       const view = window.visualViewport;
-      frame.current?.style.setProperty(
-        "--ads-viewport-height",
-        `${view?.height || window.innerHeight}px`,
+      const height = view?.height || window.innerHeight;
+      const keyboard = Math.max(
+        0,
+        window.innerHeight - height - (view?.offsetTop || 0),
       );
-      move(0, 0);
+      frame.current?.style.setProperty("--ads-visible-height", `${height}px`);
+      frame.current?.style.setProperty(
+        "--ads-keyboard-offset",
+        `${keyboard}px`,
+      );
     };
-    const raf = requestAnimationFrame(() => {
-      fit();
-      if (window.innerWidth > 600)
-        input.current?.focus({ preventScroll: true });
-    });
+    fit();
     window.addEventListener("resize", fit);
     window.visualViewport?.addEventListener("resize", fit);
+    window.visualViewport?.addEventListener("scroll", fit);
     return () => {
-      cancelAnimationFrame(raf);
       window.removeEventListener("resize", fit);
       window.visualViewport?.removeEventListener("resize", fit);
+      window.visualViewport?.removeEventListener("scroll", fit);
     };
-  }, [minimized, move]);
+  }, []);
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [history.length, busy, minimized]);
-  function startDrag(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (e.button !== 0) return;
-    drag.current = { x: e.clientX, y: e.clientY };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  }
-  function moveDrag(e: ReactPointerEvent<HTMLButtonElement>) {
-    if (!drag.current) return;
-    move(e.clientX - drag.current.x, e.clientY - drag.current.y);
-    drag.current = { x: e.clientX, y: e.clientY };
-  }
-  function moveWithKeys(e: ReactKeyboardEvent<HTMLButtonElement>) {
-    const step: Record<string, [number, number]> = {
-      ArrowLeft: [-24, 0],
-      ArrowRight: [24, 0],
-      ArrowUp: [0, -24],
-      ArrowDown: [0, 24],
-    };
-    if (step[e.key]) {
-      e.preventDefault();
-      move(...step[e.key]);
-    }
-    if (e.key === "Home") {
-      e.preventDefault();
-      setPosition({ x: 0, y: 0 });
-    }
+    if (!input.current) return;
+    input.current.style.height = "auto";
+    input.current.style.height = `${Math.min(input.current.scrollHeight, 100)}px`;
+  }, [prompt]);
+  useEffect(() => {
+    if (log.current && expanded)
+      log.current.scrollTop = log.current.scrollHeight;
+  }, [history.length, busy, expanded]);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(
+      () => setElapsed(Math.floor((Date.now() - startedAt.current) / 1000)),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, [busy]);
+  function minimize() {
+    setExpanded(false);
+    input.current?.focus({ preventScroll: true });
   }
   async function send(e: FormEvent) {
     e.preventDefault();
-    if (busy || !prompt.trim()) return;
+    if (busy || !w?.agentReady || !prompt.trim()) return;
     const message = prompt.trim();
+    setExpanded(true);
     setPendingPrompt(message);
     setPrompt("");
     setBusy(true);
     setError("");
+    setElapsed(0);
+    startedAt.current = Date.now();
     try {
       const d = await fetch("/api/ads/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ marca: w.brand.slug, prompt: message, range }),
+        body: JSON.stringify({ marca: slug, prompt: message, range }),
       }).then(json);
-      setHistory((old) => [...old, d.message]);
+      setLocalHistory((old) => [...old, d.message]);
       void onRefresh();
     } catch (e) {
       setPrompt(message);
@@ -1349,160 +1322,143 @@ function AgentChat({
       setPendingPrompt("");
     }
   }
-  if (minimized)
-    return (
-      <div className="ads-chat-dock">
-        <button
-          ref={restore}
-          onClick={onRestore}
-          aria-label="Restaurar asistente Ads"
-        >
-          <span className="ads-agent-icon">
-            <MessageSquare size={19} />
-          </span>
-          <span>
-            <strong>Asistente Ads</strong>
-            <small>{busy ? "Claude está respondiendo…" : w.brand.nombre}</small>
-          </span>
-          {busy && <RefreshCw className="ads-spin" size={15} />}
-        </button>
-        <button onClick={onClose} aria-label="Cerrar asistente">
-          <X size={17} />
-        </button>
-      </div>
-    );
   return (
     <aside
       ref={frame}
-      className="ads-chat ads-chat-floating"
-      style={{
-        transform: `translate(calc(-50% + ${position.x}px), calc(-50% + ${position.y}px))`,
-      }}
-      role="dialog"
-      aria-label="Asistente Ads"
+      className={`ads-assistant ${expanded ? "is-expanded" : ""}`}
+      role="region"
+      aria-label={`Asistente Ads · ${brandName}`}
+      data-busy={busy}
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && expanded) {
           e.stopPropagation();
-          onMinimize();
+          minimize();
         }
       }}
     >
-      <header>
-        <button
-          className="ads-chat-drag"
-          aria-label="Mover asistente"
-          title="Arrastra para mover · Flechas para ajustar · Inicio para centrar"
-          onPointerDown={startDrag}
-          onPointerMove={moveDrag}
-          onPointerUp={() => {
-            drag.current = null;
-          }}
-          onLostPointerCapture={() => {
-            drag.current = null;
-          }}
-          onKeyDown={moveWithKeys}
-        >
+      <section
+        id="ads-assistant-conversation"
+        className="ads-assistant-panel"
+        hidden={!expanded}
+        aria-label="Conversación de Ads"
+      >
+        <header className="ads-assistant-header">
           <span className="ads-agent-icon">
-            <MessageSquare size={20} />
+            <MessageSquare size={18} />
           </span>
-          <span className="ads-chat-heading">
-            <strong>Asistente Ads</strong>
-            <small>{w.brand.nombre}</small>
-          </span>
-          <GripHorizontal size={17} className="ads-chat-grip" />
-        </button>
-        <div className="ads-chat-controls">
+          <div>
+            <strong>{brandName}</strong>
+            <small>Asistente Ads · Modo análisis</small>
+          </div>
           <button
-            onClick={() => setPosition({ x: 0, y: 0 })}
-            aria-label="Centrar asistente"
-            title="Centrar"
-          >
-            <Scan size={17} />
-          </button>
-          <button
-            onClick={onMinimize}
-            aria-label="Minimizar asistente"
-            title="Minimizar"
+            type="button"
+            aria-label="Minimizar conversación"
+            title="Minimizar conversación"
+            onClick={minimize}
           >
             <Minus size={18} />
           </button>
-          <button
-            onClick={onClose}
-            aria-label="Cerrar asistente"
-            title="Cerrar"
-          >
-            <X size={18} />
-          </button>
-        </div>
-      </header>
-      <div className="ads-chat-log" ref={log}>
-        <div className="ads-agent-welcome">
-          <h3>Pídelo aquí. Sigue viendo tus anuncios.</h3>
-          <p>
-            Mueve esta ventana y revisa el panel mientras conversamos. Analizo
-            resultados y preparo propuestas; la ejecución en Meta sigue apagada.
-          </p>
-        </div>
-        {!w.agentReady && (
-          <p className="ads-alert">
-            La conexión aislada con Claude aún no está configurada.
-          </p>
-        )}
-        {history.map((m) => (
-          <div key={m.id}>
-            <div className="ads-message user">{m.prompt}</div>
-            <div className="ads-message">
-              {m.answer ||
-                (m.state === "pending"
-                  ? "Respuesta en proceso…"
-                  : "No se completó esta respuesta.")}
+        </header>
+        <div className="ads-assistant-log" ref={log}>
+          {history.length === 0 && !busy && (
+            <div className="ads-agent-welcome">
+              <h3>Conversemos sobre tus anuncios.</h3>
+              <p>
+                Escribe abajo y sigue viendo el panel. Aquí aparecerán la
+                respuesta y el estado de tu consulta.
+              </p>
             </div>
-          </div>
-        ))}
-        {busy && (
-          <>
-            <div className="ads-message user">{pendingPrompt}</div>
-            <p role="status" className="ads-chat-thinking">
-              <span />
-              <span />
-              <span />
-              Claude está revisando esta marca…
+          )}
+          {!w && (
+            <p className="ads-muted">
+              {contextLoading
+                ? "Preparando el contexto de esta marca…"
+                : "No se pudo cargar el contexto. Actualiza el panel para volver a intentar."}
             </p>
-          </>
-        )}
-        {error && (
-          <p role="alert" className="ads-alert">
-            {error}
-          </p>
-        )}
-      </div>
-      <form onSubmit={send}>
-        <div className="ads-chat-prompts">
-          {[
-            "¿Qué anuncios debo revisar?",
-            "Prepara una prueba con mis videos aprobados",
-          ].map((p) => (
-            <button
-              type="button"
-              key={p}
-              disabled={busy}
-              onClick={() => {
-                setPrompt(p);
-                input.current?.focus();
-              }}
-            >
-              {p}
-            </button>
+          )}
+          {w && !w.agentReady && (
+            <p className="ads-alert">
+              El asistente no está conectado. Tu borrador se conserva aquí.
+            </p>
+          )}
+          {history.map((m) => (
+            <div key={m.id}>
+              <div className="ads-message user">{m.prompt}</div>
+              <div className="ads-message">
+                {m.answer ||
+                  (m.state === "pending"
+                    ? "Respuesta en proceso…"
+                    : "No se completó esta respuesta.")}
+              </div>
+            </div>
           ))}
+          {busy && (
+            <>
+              <div className="ads-message user">{pendingPrompt}</div>
+              <div className="ads-assistant-working" role="status">
+                <RefreshCw size={15} className="ads-spin" />
+                <span>Claude está revisando esta marca…</span>
+                <time aria-hidden="true">{elapsedLabel}</time>
+              </div>
+            </>
+          )}
+          {error && (
+            <p role="alert" className="ads-alert">
+              {error}
+            </p>
+          )}
         </div>
+        {history.length === 0 && !busy && (
+          <div className="ads-assistant-suggestions">
+            {[
+              "¿Qué anuncios debo revisar?",
+              "Prepara una prueba con mis videos aprobados",
+            ].map((p) => (
+              <button
+                type="button"
+                key={p}
+                onClick={() => {
+                  setPrompt(p);
+                  input.current?.focus();
+                }}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+      <form
+        className="ads-assistant-composer"
+        onSubmit={send}
+        aria-label="Escribir al asistente Ads"
+      >
+        <button
+          type="button"
+          className="ads-assistant-toggle"
+          aria-label={expanded ? "Minimizar conversación" : "Ver conversación"}
+          aria-expanded={expanded}
+          aria-controls="ads-assistant-conversation"
+          title={
+            expanded
+              ? "Minimizar conversación"
+              : `Ver conversación · ${brandName}`
+          }
+          onClick={() => (expanded ? minimize() : setExpanded(true))}
+        >
+          {expanded ? <ChevronDown size={21} /> : <MessageSquare size={21} />}
+        </button>
         <textarea
           ref={input}
           aria-label="Mensaje al asistente"
-          placeholder="Pide un análisis o una propuesta…"
+          placeholder={
+            busy ? "Claude está respondiendo…" : "Escribe al asistente de Ads…"
+          }
+          title={`Mensaje para ${brandName}`}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           maxLength={3000}
-          rows={2}
+          rows={1}
           disabled={busy}
           onKeyDown={(e) => {
             if (
@@ -1516,13 +1472,18 @@ function AgentChat({
           }}
         />
         <button
-          className="ads-primary"
-          disabled={busy || !w.agentReady || !prompt.trim()}
+          type="submit"
+          className="ads-assistant-send"
+          aria-label={busy ? "Preparando respuesta" : "Enviar mensaje"}
+          title={busy ? "Preparando respuesta" : "Enviar mensaje"}
+          disabled={busy || !w?.agentReady || !prompt.trim()}
         >
-          <Send size={16} />
-          {busy ? "Preparando respuesta…" : "Enviar"}
+          {busy ? (
+            <RefreshCw size={19} className="ads-spin" />
+          ) : (
+            <ArrowUp size={21} />
+          )}
         </button>
-        <small>Enter para enviar · Shift + Enter para otra línea</small>
       </form>
     </aside>
   );
