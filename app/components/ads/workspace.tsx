@@ -222,50 +222,72 @@ function BrandWorkspace({
     ready = w ? queue(w.contents, w.settings) : [];
   return (
     <>
-      <div className="ads-toolbar">
-        <div className="ads-dates">
-          <label>
-            Desde
-            <input
-              aria-label="Desde"
-              type="date"
-              value={range.since}
-              max={range.until}
-              disabled={busy}
-              onChange={(e) => setRange({ ...range, since: e.target.value })}
-            />
-          </label>
-          <span>—</span>
-          <label>
-            Hasta
-            <input
-              aria-label="Hasta"
-              type="date"
-              value={range.until}
-              min={range.since}
-              max={today()}
-              disabled={busy}
-              onChange={(e) => setRange({ ...range, until: e.target.value })}
-            />
-          </label>
+      <div className="ads-controls">
+        <div className="ads-toolbar">
+          <div className="ads-dates">
+            <label>
+              Desde
+              <input
+                aria-label="Desde"
+                type="date"
+                value={range.since}
+                max={range.until}
+                disabled={busy}
+                onChange={(e) => setRange({ ...range, since: e.target.value })}
+              />
+            </label>
+            <span>—</span>
+            <label>
+              Hasta
+              <input
+                aria-label="Hasta"
+                type="date"
+                value={range.until}
+                min={range.since}
+                max={today()}
+                disabled={busy}
+                onChange={(e) => setRange({ ...range, until: e.target.value })}
+              />
+            </label>
+          </div>
+          <div className="ads-toolbar-actions">
+            <button
+              disabled={busy || loading || !w?.binding?.accountId}
+              onClick={() => action({ action: "refresh", range })}
+            >
+              <RefreshCw size={16} className={busy ? "ads-spin" : ""} />
+              Consultar Meta
+            </button>
+            <button
+              className="ads-primary"
+              disabled={!w?.canManage}
+              onClick={() => setUpload(true)}
+            >
+              <Plus size={16} />
+              Nuevo video
+            </button>
+          </div>
         </div>
-        <div className="ads-toolbar-actions">
-          <button
-            disabled={busy || loading || !w?.binding?.accountId}
-            onClick={() => action({ action: "refresh", range })}
-          >
-            <RefreshCw size={16} className={busy ? "ads-spin" : ""} />
-            Consultar Meta
-          </button>
-          <button
-            className="ads-primary"
-            disabled={!w?.canManage}
-            onClick={() => setUpload(true)}
-          >
-            <Plus size={16} />
-            Nuevo video
-          </button>
-        </div>
+        <nav className="ads-tabs" aria-label="Vistas Ads">
+          {[
+            ["resumen", "Resumen", LayoutGrid],
+            ["contenidos", "Contenidos", Video],
+            ["campanas", "Campañas", Megaphone],
+            ["reglas", "Automatización", SlidersHorizontal],
+            ["actividad", "Actividad", Activity],
+          ].map(([id, title, Icon]) => (
+            <button
+              key={id as string}
+              aria-current={tab === id ? "page" : undefined}
+              className={tab === id ? "active" : ""}
+              onClick={() => setTab(id as string)}
+            >
+              {typeof Icon !== "string" && <Icon size={16} />}
+              <span>{title as string}</span>
+              {id === "contenidos" && ready.length > 0 && <b>{ready.length}</b>}
+            </button>
+          ))}
+        </nav>
       </div>
       {error && (
         <div role="alert" className="ads-alert">
@@ -292,26 +314,7 @@ function BrandWorkspace({
           </Link>
         </div>
       )}
-      <nav className="ads-tabs" aria-label="Vistas Ads">
-        {[
-          ["resumen", "Resumen", LayoutGrid],
-          ["contenidos", "Contenidos", Video],
-          ["campanas", "Campañas", Megaphone],
-          ["reglas", "Automatización", SlidersHorizontal],
-          ["actividad", "Actividad", Activity],
-        ].map(([id, title, Icon]) => (
-          <button
-            key={id as string}
-            aria-current={tab === id ? "page" : undefined}
-            className={tab === id ? "active" : ""}
-            onClick={() => setTab(id as string)}
-          >
-            {typeof Icon !== "string" && <Icon size={16} />}
-            <span>{title as string}</span>
-            {id === "contenidos" && ready.length > 0 && <b>{ready.length}</b>}
-          </button>
-        ))}
-      </nav>
+
       {loading && !w ? (
         <div className="ads-empty">
           <RefreshCw className="ads-spin" />

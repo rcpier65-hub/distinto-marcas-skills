@@ -1255,6 +1255,51 @@
   }
 }
 
+/* One control row on desktop; readable rows on smaller screens. */
+.ads-controls {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "dates actions" "tabs tabs";
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.ads-controls .ads-toolbar {
+  display: contents;
+}
+.ads-controls .ads-dates {
+  grid-area: dates;
+}
+.ads-controls .ads-toolbar-actions {
+  grid-area: actions;
+}
+.ads-controls .ads-tabs {
+  grid-area: tabs;
+  margin-bottom: 0;
+}
+.ads-overview-grid {
+  margin-bottom: 20px;
+}
+.ads-overview-grid .ads-panel {
+  margin-bottom: 0;
+}
+@media (min-width: 1250px) {
+  .ads-controls {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "dates tabs actions";
+  }
+  .ads-controls .ads-tabs {
+    justify-self: center;
+  }
+}
+@media (max-width: 440px) {
+  .ads-controls {
+    grid-template-columns: 1fr;
+    grid-template-areas: "dates" "actions" "tabs";
+    gap: 10px;
+  }
+}
+
 /* Compact header preserves room for the dashboard on laptop screens. */
 @media (max-width: 650px) {
   .ads-header {
