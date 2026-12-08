@@ -49,6 +49,14 @@ async function api(w,path,body,origin=base){const r=await fetch(base+path,{metho
  assert.equal((await api(f.admin,'/api/ads',{action:'simulate',marca:f.slug,range:f.range,campaignId:'222'})).status,404);
  console.log('PASS objective-only files, planned selection, stale versions, campaign scope, CSRF and manager-only controls');
 
+ const autoPath='/api/ads/automation?marca='+f.slug;
+ assert.equal((await api(f.admin,autoPath)).status,200);
+ assert.equal((await api(f.reader,autoPath.replace(f.slug,f.slug+'-other'))).status,403);
+ assert.equal((await api(f.reader,'/api/ads/automation',{action:'stop',marca:f.slug})).status,403);
+ assert.equal((await api(f.admin,'/api/ads/automation',{action:'stop',marca:f.slug},'https://evil.example')).status,403);
+ assert.equal((await api(f.admin,'/api/ads/automation',{action:'run',marca:f.slug})).status,409);
+ for(const table of ['ads_automation_plans','ads_automation_jobs','ads_automation_operations']){const r=await direct.from(table).select('*');assert(r.error||r.data.length===0,'private automation table '+table);}
+ console.log('PASS automation API: scoped reading, manager-only mutations, Origin, missing plan, private RLS tables');
  f.contents=(await api(f.admin,f.path)).data.contents.length;
  if(process.env.QA_KEEP==='1'){fs.writeFileSync(file,JSON.stringify(f),{mode:0o600});keep=true}
  console.log('PASS Ads: acceso/aislamiento, origen, RLS, concurrencia, aprobación ligada a versión, carga a Contenidos y ejecución real rechazada.');

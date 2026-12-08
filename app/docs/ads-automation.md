@@ -59,3 +59,24 @@ Pruebas: `test-ads-automation.ts` (criterio y formatos),
 pausas, cooldown, aprobación revocada, duplicación, respuesta ambigua y apagado).
 El proveedor de prueba solo existe como dependencia interna; ningún endpoint
 acepta herramientas, tokens ni un proveedor arbitrario del cliente.
+
+## Publicado y verificado
+
+- Producción `/api/version`: `6217d2e8`, sobre `6dfd71ac`. Imagen candidata
+  compilada localmente, probada en puerto privado y promovida conservando las
+  tres redes. Migración aditiva aplicada y cron verificado cada 10 minutos.
+- TypHouse: modo mismo conjunto, `120252864645320755` (Regalo / Amigo secreto),
+  campaña `120252864561760755`, referencia `120252864693640755`.
+  Presupuesto existente leído: USD 15/día del conjunto; nunca se modificó.
+  Plan `3be9094e-cfc7-439c-bce4-2957e698865e`, autorizado por la solicitud de Pedro,
+  pendiente de permiso de Meta. Ningún anuncio real activado, pausado o duplicado.
+- Cero videos listos de TypHouse al verificar: el contenido Ads existente no
+  estaba editado. No se cambió ninguna aprobación ni estado del equipo.
+- QA: TypeScript, build, lint nuevo, regresiones Ads, pruebas del motor con Meta
+  simulado y API/RLS/CSRF. Navegador Chromium 1366×900 y 390×844 en candidato y
+  producción: dos modalidades, selector de conjuntos, ausencia de Mil Ideas en
+  destinos, autorización pendiente y sin desborde horizontal. Capturas en
+  `output/ads-automation-dec08/production` del workspace principal.
+- La creación técnica real en pausa fue denegada por Meta; lectura posterior
+  confirmó cero anuncios técnicos creados. La ejecución real sigue sin validarse
+  hasta que el propietario autorice ads_management y exista contenido elegible.
