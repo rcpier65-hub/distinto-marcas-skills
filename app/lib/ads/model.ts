@@ -55,6 +55,8 @@ export type Ad = {
   campaign: string;
   adset: string;
   status: string;
+  configuredStatus?: string | null;
+  learningStatus?: string | null;
   image: string | null;
   metrics: Metrics;
   stage?: string;
@@ -112,6 +114,7 @@ export type Snapshot = {
   ads: Ad[];
   at: string;
   schemaVersion?: number;
+  deliveryAt?: string;
   campaigns?: Campaign[];
   comparison?: Comparison | null;
   comparisonError?: string;

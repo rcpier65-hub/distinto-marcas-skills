@@ -50,6 +50,12 @@ import {
 import "./workspace.css";
 import "./insights.css";
 import { AutomationControl } from "./automation";
+import {
+  applyDelivery,
+  deliveryLabel,
+  learningLabel,
+  type Delivery,
+} from "@/lib/ads/delivery-model";
 const today = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Lima",
@@ -170,6 +176,50 @@ function BrandWorkspace({
     [decisions, setDecisions] = useState<Decision[] | null>(null);
   const [campaignId, setCampaignId] = useState("");
   const generation = useRef(0);
+  const deliveryInFlight = useRef(false);
+  const [deliveryBusy, setDeliveryBusy] = useState(false);
+  const [deliveryError, setDeliveryError] = useState("");
+  const hasSnapshot =
+    !!w?.snapshot &&
+    w.range.since === range.since &&
+    w.range.until === range.until;
+  const syncDelivery = useCallback(async () => {
+    if (
+      !hasSnapshot ||
+      deliveryInFlight.current ||
+      document.hidden ||
+      !navigator.onLine
+    )
+      return;
+    const n = generation.current;
+    deliveryInFlight.current = true;
+    setDeliveryBusy(true);
+    try {
+      const data: { delivery: Delivery } = await fetch("/api/ads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delivery", marca: slug, range }),
+      }).then(json);
+      if (n === generation.current) {
+        setW((current) =>
+          current?.snapshot &&
+          current.range.since === range.since &&
+          current.range.until === range.until
+            ? {
+                ...current,
+                snapshot: applyDelivery(current.snapshot, data.delivery),
+              }
+            : current,
+        );
+        setDeliveryError("");
+      }
+    } catch (e) {
+      if (n === generation.current) setDeliveryError((e as Error).message);
+    } finally {
+      deliveryInFlight.current = false;
+      setDeliveryBusy(false);
+    }
+  }, [slug, range, hasSnapshot]);
   const reload = useCallback(async () => {
     const n = ++generation.current;
     setLoading(true);
@@ -200,11 +250,26 @@ function BrandWorkspace({
   }, [reload]);
   useEffect(() => {
     const on = () => {
-      if (!document.hidden && !busy && !upload) void reload();
+      if (!busy && !upload) void syncDelivery();
     };
-    window.addEventListener("focus", on);
-    return () => window.removeEventListener("focus", on);
-  }, [reload, busy, upload]);
+    on();
+    const onFocus = async () => {
+      if (!document.hidden && !busy && !upload) {
+        await reload();
+        await syncDelivery();
+      }
+    };
+    const timer = setInterval(on, 60000);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", on);
+    document.addEventListener("visibilitychange", on);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", on);
+      document.removeEventListener("visibilitychange", on);
+    };
+  }, [syncDelivery, reload, busy, upload]);
   async function action(data: Record<string, unknown>) {
     setBusy(true);
     setError("");
@@ -479,7 +544,13 @@ function BrandWorkspace({
                       </span>
                     </div>
                   </section>
-                  <ActiveCreatives w={w} snapshot={s} />
+                  <ActiveCreatives
+                    w={w}
+                    snapshot={s}
+                    deliveryBusy={deliveryBusy}
+                    deliveryError={deliveryError}
+                    onRefresh={() => void syncDelivery()}
+                  />
                 </div>
                 {w.integrations.shopify && (
                   <ShopifyResults snapshot={s} campaignId={selectedId} />
@@ -753,17 +824,11 @@ function BrandWorkspace({
                                 <strong>{a.name}</strong>
                                 <small>{a.adset}</small>
                                 <span className="ads-badge">
-                                  {(
-                                    {
-                                      ACTIVE: "Activo",
-                                      PAUSED: "Pausado",
-                                      CAMPAIGN_PAUSED: "Campaña pausada",
-                                      ADSET_PAUSED: "Conjunto pausado",
-                                      DISAPPROVED: "Rechazado",
-                                      PENDING_REVIEW: "En revisión",
-                                    } as Record<string, string>
-                                  )[a.status] || a.status}
+                                  {deliveryLabel(a)}
                                 </span>
+                                <small>
+                                  {learningLabel(a.learningStatus)} · conjunto
+                                </small>
                               </div>
                               <div>
                                 <small>Inversión</small>

@@ -19,6 +19,7 @@ import {
   StrategyError,
 } from "@/lib/estrategia/access";
 import { strategyDB, transaction } from "@/lib/estrategia/db";
+import { refreshDelivery } from "@/lib/ads/delivery";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const querySchema = z.object({
@@ -38,6 +39,11 @@ export async function GET(req: Request) {
   }
 }
 const input = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("delivery"),
+    marca: z.string(),
+    range: dateRangeSchema,
+  }),
   z.object({
     action: z.literal("refresh"),
     marca: z.string(),
@@ -78,6 +84,11 @@ export async function POST(req: Request) {
   try {
     const a = await adsActor(req),
       d = input.parse(await body(req));
+    if (d.action === "delivery")
+      return Response.json(
+        { delivery: await refreshDelivery(a, d.marca, d.range) },
+        { headers: { "Cache-Control": "no-store" } },
+      );
     if (d.action === "refresh") await refresh(a, d.marca, d.range);
     if (d.action === "settings")
       await saveSettings(a, d.marca, d.settings, d.revision);

@@ -29,6 +29,11 @@ import {
   type Settings,
 } from "@/lib/ads/model";
 import type { Workspace } from "@/lib/ads/server";
+import {
+  deliveryLabel,
+  learningLabel,
+  pausedAd,
+} from "@/lib/ads/delivery-model";
 const num = (n: number | null | undefined) =>
   n == null
     ? "—"
@@ -337,24 +342,65 @@ export function ActiveCreatives({
   w,
   snapshot: s,
   compact = true,
+  deliveryBusy = false,
+  deliveryError = "",
+  onRefresh,
 }: {
   w: Workspace;
   snapshot: Snapshot | null | undefined;
   compact?: boolean;
+  deliveryBusy?: boolean;
+  deliveryError?: string;
+  onRefresh?: () => void;
 }) {
-  const ads =
-      s?.ads
-        .filter((a) => a.status === "ACTIVE")
-        .sort((a, b) => (b.metrics.spend || 0) - (a.metrics.spend || 0)) || [],
-    cs = campaigns(w.snapshot);
+  const cs = campaigns(w.snapshot);
+  const ranked = (a: NonNullable<typeof s>["ads"][number]) => {
+    const outcome = campaignOutcome(cs.find((c) => c.id === a.campaignId));
+    return (
+      a.metrics[
+        outcome === "compras"
+          ? "purchases"
+          : outcome === "mensajes"
+            ? "conversations"
+            : outcome === "leads"
+              ? "leads"
+              : "clicks"
+      ] || 0
+    );
+  };
+  const ads = [...(s?.ads || [])].sort(
+    (a, b) =>
+      ranked(b) - ranked(a) ||
+      Number(b.status === "ACTIVE") - Number(a.status === "ACTIVE") ||
+      (b.metrics.spend || 0) - (a.metrics.spend || 0),
+  );
   return (
     <section
       className={`ads-panel ads-live-creatives ${compact ? "compact" : ""}`}
     >
       <div className="ads-section-head">
-        <h2>Activos ahora</h2>
-        <span className="ads-badge">{ads.length} anuncios</span>
+        <h2>Anuncios y resultados</h2>
+        <span className="ads-badge">
+          {ads.filter((a) => a.status === "ACTIVE").length} activos ·{" "}
+          {ads.length} total
+        </span>
+        {onRefresh && (
+          <button
+            className="ads-delivery-refresh"
+            onClick={onRefresh}
+            disabled={deliveryBusy}
+            aria-label="Actualizar estado de anuncios"
+            title="Consultar estado actual en Meta"
+          >
+            <RefreshCw size={14} className={deliveryBusy ? "ads-spin" : ""} />
+          </button>
+        )}
       </div>
+      {deliveryError && (
+        <p className="ads-delivery-warning" role="status">
+          {deliveryError} Se conserva la última lectura.
+        </p>
+      )}
       <div className="ads-live-list">
         {ads.length ? (
           ads.map((a) => {
@@ -366,7 +412,12 @@ export function ActiveCreatives({
                   : undefined,
               content = w.contents.find((v) => v.adId === a.id);
             return (
-              <article className="ads-live-item" key={a.id}>
+              <article
+                className="ads-live-item"
+                key={a.id}
+                data-paused={pausedAd(a)}
+                data-ad-id={a.id}
+              >
                 <a
                   className="ads-live-thumb"
                   href={
@@ -390,19 +441,20 @@ export function ActiveCreatives({
                     )}
                   </span>
                 </a>
-                <div>
+                <div className="ads-live-info">
                   <strong title={a.name}>{a.name}</strong>
                   <small>
-                    {a.videoId || content ? "Video" : "Creativo"} · Publicado ·
-                    Activo
+                    {a.videoId || content ? "Video" : "Creativo"} ·{" "}
+                    {deliveryLabel(a)}
                   </small>
-                  <div className="ads-live-numbers">
-                    <b>{num(a.metrics.conversations)} mensajes</b>
-                    {p.outcome !== "mensajes" && (
-                      <b>
-                        {num(p.result)} {outcomeLabels[p.outcome]}
-                      </b>
-                    )}
+                  <div className="ads-delivery-tags">
+                    <span
+                      data-learning={a.learningStatus || "UNKNOWN"}
+                      title={`Estado de aprendizaje del conjunto: ${a.adset}`}
+                    >
+                      {learningLabel(a.learningStatus)}
+                      {a.learningStatus ? " · conjunto" : ""}
+                    </span>
                   </div>
                   <small>
                     {money(p.cost, s!.currency)} /{" "}
@@ -413,17 +465,38 @@ export function ActiveCreatives({
                         : p.outcome === "leads"
                           ? "lead"
                           : "clic"}
-                    {shop
-                      ? ` · Shopify: ${shop.orders} compras · ${money(shop.revenue, shop.currency || "PEN")}`
-                      : ""}
                   </small>
-                  <span
-                    className="ads-quality"
-                    data-tone={p.tone}
-                    title={p.reason}
-                  >
-                    {p.label}
-                  </span>
+                  {w.settings.campaignTargets[a.campaignId]?.targetCost && (
+                    <span
+                      className="ads-quality"
+                      data-tone={p.tone}
+                      title={p.reason}
+                    >
+                      {p.label}
+                    </span>
+                  )}
+                </div>
+                <div
+                  className="ads-live-result"
+                  aria-label={`${num(p.result)} ${outcomeLabels[p.outcome]} atribuidos por Meta`}
+                >
+                  <strong>{num(p.result)}</strong>
+                  <span>{outcomeLabels[p.outcome]} · Meta</span>
+                  {p.outcome !== "mensajes" && (
+                    <small>{num(a.metrics.conversations)} mensajes</small>
+                  )}
+                  {s?.commerce?.state === "ready" &&
+                    p.outcome === "compras" && (
+                      <small className="ads-live-shopify">
+                        <b>{shop?.orders || 0}</b> Shopify · UTM
+                        {shop ? (
+                          <>
+                            <br />
+                            {money(shop.revenue, shop.currency || "PEN")}
+                          </>
+                        ) : null}
+                      </small>
+                    )}
                 </div>
               </article>
             );
@@ -431,14 +504,25 @@ export function ActiveCreatives({
         ) : (
           <p className="ads-muted">
             {s
-              ? "No hay anuncios activos en esta selección."
-              : "Consulta Meta para ver los anuncios activos."}
+              ? "No hay anuncios en esta selección."
+              : "Consulta Meta para ver los anuncios."}
           </p>
         )}
       </div>
       <small className="ads-attribution-note">
-        Resultados del periodo · conversaciones atribuidas por Meta. La etiqueta
-        de rendimiento usa tu meta de costo.
+        Resultados del periodo, incluidos los apagados. Mayor resultado primero.
+        {s?.deliveryAt && (
+          <>
+            {" "}
+            Estados:{" "}
+            {new Date(s.deliveryAt).toLocaleTimeString("es-PE", {
+              timeZone: "America/Lima",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}{" "}
+            · actualización cada minuto.
+          </>
+        )}
       </small>
     </section>
   );
@@ -459,7 +543,7 @@ export function ShopifyResults({
   const t = commerceTotals(s.commerce, campaignId);
   return (
     <div className="ads-shopify">
-      <strong>Shopify · compras identificadas</strong>
+      <strong>Shopify · pedidos atribuidos por UTM</strong>
       {t ? (
         <>
           <div>
@@ -476,7 +560,8 @@ export function ShopifyResults({
           </div>
           <small>
             Última visita con IDs UTM de campaña/anuncio. Pedidos pagados, netos
-            de reembolsos; no incluye ventas sin atribución.{" "}
+            de reembolsos. No es el total de la tienda: no incluye ventas sin
+            atribución.{" "}
             {t.currency !== s.currency
               ? `Shopify en ${t.currency}; inversión en ${s.currency}. No mezclamos monedas para calcular ROAS.`
               : "Las cifras pueden diferir de Meta por su modelo y demora de atribución."}

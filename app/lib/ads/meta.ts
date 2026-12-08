@@ -9,6 +9,7 @@ import {
   type Snapshot,
 } from "./model";
 import { previousMonth } from "./analysis";
+import { deliveryFields, type Delivery } from "./delivery-model";
 type Row = Record<string, unknown>;
 export async function graph(
   path: string,
@@ -63,6 +64,40 @@ export async function pages(
 }
 const fields =
   "spend,impressions,reach,frequency,inline_link_clicks,inline_link_click_ctr,actions,action_values,purchase_roas";
+export async function readAdDelivery(accountId: string): Promise<Delivery> {
+  if (!/^\d+$/.test(accountId))
+    throw new StrategyError("Cuenta no válida", 422);
+  const token = await metaAccessToken();
+  const rows = await pages(
+    `act_${accountId}/ads`,
+    {
+      fields:
+        "id,account_id,status,effective_status,adset{learning_stage_info},campaign{id,effective_status}",
+    },
+    token,
+  );
+  if (rows.some((r) => String(r.account_id) !== accountId))
+    throw new StrategyError(
+      "La cuenta consultada no coincide con la marca.",
+      502,
+    );
+  return {
+    accountId,
+    at: new Date().toISOString(),
+    ads: rows.map((row) => {
+      const campaign = row.campaign as Row | undefined;
+      return {
+        id: String(row.id),
+        ...deliveryFields(row),
+        campaignId: String(campaign?.id || ""),
+        campaignStatus:
+          typeof campaign?.effective_status === "string"
+            ? campaign.effective_status
+            : null,
+      };
+    }),
+  };
+}
 const empty = {
   spend: 0,
   impressions: 0,
@@ -152,7 +187,7 @@ export async function readMeta(
         `act_${id}/ads`,
         {
           fields:
-            "id,name,effective_status,created_time,campaign{id,name},adset{name,optimization_goal,destination_type},creative{thumbnail_url,image_url,video_id}",
+            "id,name,status,effective_status,created_time,campaign{id,name},adset{name,optimization_goal,destination_type,learning_stage_info},creative{thumbnail_url,image_url,video_id}",
         },
         token,
       ),
@@ -188,7 +223,7 @@ export async function readMeta(
         campaignId: String(c?.id || i?.campaign_id || ""),
         campaign: String(c?.name || i?.campaign_name || ""),
         adset: String(a?.name || i?.adset_name || ""),
-        status: String(x.effective_status || "UNKNOWN"),
+        ...deliveryFields(x),
         image: safeLink(cr?.image_url) || safeLink(cr?.thumbnail_url),
         videoId: cr?.video_id ? String(cr.video_id) : null,
         createdAt: x.created_time ? String(x.created_time) : null,
@@ -208,6 +243,9 @@ export async function readMeta(
           "DISAPPROVED",
           "WITH_ISSUES",
           "IN_PROCESS",
+          "PAUSED",
+          "ADSET_PAUSED",
+          "CAMPAIGN_PAUSED",
         ].includes(x.status),
     );
   const makeCampaigns = (p: Awaited<ReturnType<typeof period>>): Campaign[] => {
@@ -273,6 +311,7 @@ export async function readMeta(
   }
   return {
     schemaVersion: 2,
+    deliveryAt: new Date().toISOString(),
     accountId: id,
     accountName: String(account.name || id),
     currency: String(account.currency || ""),
