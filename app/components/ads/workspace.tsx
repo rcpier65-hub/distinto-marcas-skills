@@ -6,6 +6,8 @@ import {
   useState,
   useCallback,
   type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import Link from "next/link";
 import {
@@ -25,6 +27,9 @@ import {
   TrendingUp,
   LayoutGrid,
   Megaphone,
+  GripHorizontal,
+  Minus,
+  Scan,
 } from "lucide-react";
 import {
   queue,
@@ -136,7 +141,9 @@ function BrandWorkspace({ slug }: { slug: string }) {
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [tab, setTab] = useState("resumen"),
-    [chatOpen, setChatOpen] = useState(false),
+    [chatView, setChatView] = useState<"closed" | "open" | "minimized">(
+      "closed",
+    ),
     [upload, setUpload] = useState(false),
     [decisions, setDecisions] = useState<Decision[] | null>(null);
   const generation = useRef(0);
@@ -218,7 +225,7 @@ function BrandWorkspace({ slug }: { slug: string }) {
         <button
           className="ads-chat-toggle"
           aria-label="Asistente Ads"
-          onClick={() => setChatOpen(true)}
+          onClick={() => setChatView("open")}
         >
           <MessageSquare size={18} />
           Asistente Ads
@@ -779,11 +786,14 @@ function BrandWorkspace({ slug }: { slug: string }) {
           }}
         />
       )}
-      {chatOpen && w && (
+      {chatView !== "closed" && w && (
         <AgentChat
           w={w}
           range={range}
-          onClose={() => setChatOpen(false)}
+          minimized={chatView === "minimized"}
+          onMinimize={() => setChatView("minimized")}
+          onRestore={() => setChatView("open")}
+          onClose={() => setChatView("closed")}
           onRefresh={() => reload()}
         />
       )}
@@ -1217,123 +1227,303 @@ function Upload({
 function AgentChat({
   w,
   range,
+  minimized,
+  onMinimize,
+  onRestore,
   onClose,
   onRefresh,
 }: {
   w: Workspace;
   range: Range;
+  minimized: boolean;
+  onMinimize: () => void;
+  onRestore: () => void;
   onClose: () => void;
   onRefresh: () => unknown;
 }) {
   const [prompt, setPrompt] = useState(""),
+    [pendingPrompt, setPendingPrompt] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [history, setHistory] = useState(w.chat);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const frame = useRef<HTMLElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const restore = useRef<HTMLButtonElement>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const move = useCallback((dx: number, dy: number) => {
+    const rect = frame.current?.getBoundingClientRect();
+    if (!rect) return;
+    const view = window.visualViewport;
+    const left = view?.offsetLeft || 0,
+      top = view?.offsetTop || 0;
+    const right = left + (view?.width || window.innerWidth);
+    const bottom = top + (view?.height || window.innerHeight);
+    const x = Math.max(
+      left + 10 - rect.left,
+      Math.min(dx, right - 10 - rect.right),
+    );
+    const y = Math.max(
+      top + 10 - rect.top,
+      Math.min(dy, bottom - 10 - rect.bottom),
+    );
+    setPosition((p) => ({ x: p.x + x, y: p.y + y }));
+  }, []);
+  useEffect(() => {
+    if (minimized) {
+      restore.current?.focus({ preventScroll: true });
+      return;
+    }
+    const fit = () => {
+      const view = window.visualViewport;
+      frame.current?.style.setProperty(
+        "--ads-viewport-height",
+        `${view?.height || window.innerHeight}px`,
+      );
+      move(0, 0);
+    };
+    const raf = requestAnimationFrame(() => {
+      fit();
+      if (window.innerWidth > 600)
+        input.current?.focus({ preventScroll: true });
+    });
+    window.addEventListener("resize", fit);
+    window.visualViewport?.addEventListener("resize", fit);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", fit);
+      window.visualViewport?.removeEventListener("resize", fit);
+    };
+  }, [minimized, move]);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [history.length, busy, minimized]);
+  function startDrag(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (e.button !== 0) return;
+    drag.current = { x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function moveDrag(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (!drag.current) return;
+    move(e.clientX - drag.current.x, e.clientY - drag.current.y);
+    drag.current = { x: e.clientX, y: e.clientY };
+  }
+  function moveWithKeys(e: ReactKeyboardEvent<HTMLButtonElement>) {
+    const step: Record<string, [number, number]> = {
+      ArrowLeft: [-24, 0],
+      ArrowRight: [24, 0],
+      ArrowUp: [0, -24],
+      ArrowDown: [0, 24],
+    };
+    if (step[e.key]) {
+      e.preventDefault();
+      move(...step[e.key]);
+    }
+    if (e.key === "Home") {
+      e.preventDefault();
+      setPosition({ x: 0, y: 0 });
+    }
+  }
   async function send(e: FormEvent) {
     e.preventDefault();
-    if (!prompt.trim()) return;
+    if (busy || !prompt.trim()) return;
+    const message = prompt.trim();
+    setPendingPrompt(message);
+    setPrompt("");
     setBusy(true);
     setError("");
     try {
       const d = await fetch("/api/ads/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ marca: w.brand.slug, prompt, range }),
+        body: JSON.stringify({ marca: w.brand.slug, prompt: message, range }),
       }).then(json);
       setHistory((old) => [...old, d.message]);
-      setPrompt("");
       void onRefresh();
     } catch (e) {
+      setPrompt(message);
       setError((e as Error).message);
     } finally {
       setBusy(false);
+      setPendingPrompt("");
     }
   }
+  if (minimized)
+    return (
+      <div className="ads-chat-dock">
+        <button
+          ref={restore}
+          onClick={onRestore}
+          aria-label="Restaurar asistente Ads"
+        >
+          <span className="ads-agent-icon">
+            <MessageSquare size={19} />
+          </span>
+          <span>
+            <strong>Asistente Ads</strong>
+            <small>{busy ? "Claude está respondiendo…" : w.brand.nombre}</small>
+          </span>
+          {busy && <RefreshCw className="ads-spin" size={15} />}
+        </button>
+        <button onClick={onClose} aria-label="Cerrar asistente">
+          <X size={17} />
+        </button>
+      </div>
+    );
   return (
-    <div className="ads-chat-backdrop" onClick={onClose}>
-      <aside
-        className="ads-chat"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Asistente Ads"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header>
+    <aside
+      ref={frame}
+      className="ads-chat ads-chat-floating"
+      style={{
+        transform: `translate(calc(-50% + ${position.x}px), calc(-50% + ${position.y}px))`,
+      }}
+      role="dialog"
+      aria-label="Asistente Ads"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onMinimize();
+        }
+      }}
+    >
+      <header>
+        <button
+          className="ads-chat-drag"
+          aria-label="Mover asistente"
+          title="Arrastra para mover · Flechas para ajustar · Inicio para centrar"
+          onPointerDown={startDrag}
+          onPointerMove={moveDrag}
+          onPointerUp={() => {
+            drag.current = null;
+          }}
+          onLostPointerCapture={() => {
+            drag.current = null;
+          }}
+          onKeyDown={moveWithKeys}
+        >
           <span className="ads-agent-icon">
             <MessageSquare size={20} />
           </span>
-          <div>
-            <h2>Asistente Ads</h2>
-            <p>{w.brand.nombre}</p>
-          </div>
-          <button onClick={onClose} aria-label="Cerrar asistente">
-            <X />
-          </button>
-        </header>
-        <div className="ads-chat-log">
-          <div className="ads-agent-welcome">
-            <h3>Trabajemos tus próximos anuncios.</h3>
-            <p>
-              Analizo las métricas de esta marca y preparo propuestas. En este
-              modo no publico ni cambio presupuestos.
-            </p>
-          </div>
-          {!w.agentReady && (
-            <p className="ads-alert">
-              La conexión aislada con Claude aún no está configurada.
-            </p>
-          )}
-          {history.map((m) => (
-            <div key={m.id}>
-              <div className="ads-message user">{m.prompt}</div>
-              <div className="ads-message">
-                {m.answer ||
-                  (m.state === "pending"
-                    ? "Respuesta en proceso…"
-                    : "No se completó esta respuesta.")}
-              </div>
-            </div>
-          ))}
-          {busy && (
-            <p role="status">
-              Claude está revisando el contexto de esta marca…
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="ads-alert">
-              {error}
-            </p>
-          )}
-        </div>
-        <form onSubmit={send}>
-          <div className="ads-chat-prompts">
-            {[
-              "¿Qué anuncios debo revisar?",
-              "Prepara una prueba con mis videos aprobados",
-            ].map((p) => (
-              <button type="button" key={p} onClick={() => setPrompt(p)}>
-                {p}
-              </button>
-            ))}
-          </div>
-          <textarea
-            aria-label="Mensaje al asistente"
-            placeholder="Pide un análisis o una propuesta…"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            maxLength={3000}
-            rows={3}
-          />
+          <span className="ads-chat-heading">
+            <strong>Asistente Ads</strong>
+            <small>{w.brand.nombre}</small>
+          </span>
+          <GripHorizontal size={17} className="ads-chat-grip" />
+        </button>
+        <div className="ads-chat-controls">
           <button
-            className="ads-primary"
-            disabled={busy || !w.agentReady || !prompt.trim()}
+            onClick={() => setPosition({ x: 0, y: 0 })}
+            aria-label="Centrar asistente"
+            title="Centrar"
           >
-            <Send size={16} />
-            Enviar a Claude
+            <Scan size={17} />
           </button>
-          <small>Contexto y conversación limitados a esta marca.</small>
-        </form>
-      </aside>
-    </div>
+          <button
+            onClick={onMinimize}
+            aria-label="Minimizar asistente"
+            title="Minimizar"
+          >
+            <Minus size={18} />
+          </button>
+          <button
+            onClick={onClose}
+            aria-label="Cerrar asistente"
+            title="Cerrar"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      </header>
+      <div className="ads-chat-log" ref={log}>
+        <div className="ads-agent-welcome">
+          <h3>Pídelo aquí. Sigue viendo tus anuncios.</h3>
+          <p>
+            Mueve esta ventana y revisa el panel mientras conversamos. Analizo
+            resultados y preparo propuestas; la ejecución en Meta sigue apagada.
+          </p>
+        </div>
+        {!w.agentReady && (
+          <p className="ads-alert">
+            La conexión aislada con Claude aún no está configurada.
+          </p>
+        )}
+        {history.map((m) => (
+          <div key={m.id}>
+            <div className="ads-message user">{m.prompt}</div>
+            <div className="ads-message">
+              {m.answer ||
+                (m.state === "pending"
+                  ? "Respuesta en proceso…"
+                  : "No se completó esta respuesta.")}
+            </div>
+          </div>
+        ))}
+        {busy && (
+          <>
+            <div className="ads-message user">{pendingPrompt}</div>
+            <p role="status" className="ads-chat-thinking">
+              <span />
+              <span />
+              <span />
+              Claude está revisando esta marca…
+            </p>
+          </>
+        )}
+        {error && (
+          <p role="alert" className="ads-alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <form onSubmit={send}>
+        <div className="ads-chat-prompts">
+          {[
+            "¿Qué anuncios debo revisar?",
+            "Prepara una prueba con mis videos aprobados",
+          ].map((p) => (
+            <button
+              type="button"
+              key={p}
+              disabled={busy}
+              onClick={() => {
+                setPrompt(p);
+                input.current?.focus();
+              }}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+        <textarea
+          ref={input}
+          aria-label="Mensaje al asistente"
+          placeholder="Pide un análisis o una propuesta…"
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          maxLength={3000}
+          rows={2}
+          disabled={busy}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+        <button
+          className="ads-primary"
+          disabled={busy || !w.agentReady || !prompt.trim()}
+        >
+          <Send size={16} />
+          {busy ? "Preparando respuesta…" : "Enviar"}
+        </button>
+        <small>Enter para enviar · Shift + Enter para otra línea</small>
+      </form>
+    </aside>
   );
 }
