@@ -239,7 +239,7 @@ export function AdsReport({
               previous={prev?.solesTotales}
               current={m.solesTotales}
             />
-            {hasWeb && (
+            {hasWeb ? (
               <Kpi
                 icon={<ShoppingBag size={18} />}
                 title="Shopify · automático"
@@ -248,14 +248,16 @@ export function AdsReport({
                 previous={prev?.solesWeb}
                 current={m.solesWeb}
               />
+            ) : (
+              <Kpi icon={<ShoppingBag size={18} />} title="Pedidos directos" value={num(m.pedidosTotales)} detail="Reportados por el cliente" previous={prev?.pedidosTotales} current={m.pedidosTotales} />
             )}
             <Kpi
               icon={<MessageCircle size={18} />}
-              title={hasWeb ? "WhatsApp · calculado" : "Ventas Ads · cliente"}
-              value={money(m.solesWhatsApp)}
-              detail={`${num(m.pedidosWhatsApp)} pedidos${hasWeb ? " · directas menos Shopify" : ""}`}
-              previous={prev?.solesWhatsApp}
-              current={m.solesWhatsApp}
+              title={hasWeb ? "WhatsApp · calculado" : "Conversaciones de anuncios"}
+              value={hasWeb ? money(m.solesWhatsApp) : metaReady ? num(m.leads) : "—"}
+              detail={hasWeb ? `${num(m.pedidosWhatsApp)} pedidos · directas menos Shopify` : "Atribuidas por Meta a esta marca"}
+              previous={hasWeb ? prev?.solesWhatsApp : prev?.leads}
+              current={hasWeb ? m.solesWhatsApp : m.leads}
             />
             <Kpi
               icon={<BarChart3 size={18} />}
@@ -405,6 +407,7 @@ export function AdsReport({
                 <ClientFigures
                   key={`${slug}:${month}:${raw.extra?.cliente?.at ?? ""}`}
                   raw={raw}
+                  hasWeb={hasWeb}
                   onSave={save}
                 />
               ) : (
@@ -526,9 +529,11 @@ function Kpi({
 }
 function ClientFigures({
   raw,
+  hasWeb,
   onSave,
 }: {
   raw: MesRaw;
+  hasWeb: boolean;
   onSave: (v: ClientSales) => Promise<boolean>;
 }) {
   const original = reportedSales(raw),
@@ -567,8 +572,7 @@ function ClientFigures({
       <span className="ads-report-eyebrow">SOLO COMPLETAS ESTO</span>
       <h3>Cifras que envía el cliente</h3>
       <p>
-        Ingresa los totales tal como los manda. Shopify, Meta y WhatsApp se
-        calculan automáticamente.
+        {hasWeb ? "Ingresa los totales tal como los manda. Shopify y Meta se consultan automáticamente; WhatsApp se calcula por diferencia." : "Ingresa las ventas y pedidos que informa el cliente. La inversión y las conversaciones se consultan en Meta."}
       </p>
       {(
         [
@@ -613,8 +617,7 @@ function ClientFigures({
         </fieldset>
       ))}
       <p className="ads-report-note">
-        La venta directa incluye Shopify. Los otros dos niveles son acumulados y
-        opcionales.
+        {hasWeb ? "La venta directa incluye Shopify. " : ""}Los otros dos niveles son acumulados y opcionales.
       </p>
       {error && <p role="alert">{error}</p>}
       <button className="ads-primary" disabled={busy}>
