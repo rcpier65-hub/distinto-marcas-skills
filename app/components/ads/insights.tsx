@@ -342,7 +342,10 @@ export function ActiveCreatives({
   snapshot: Snapshot | null | undefined;
   compact?: boolean;
 }) {
-  const ads = s?.ads.filter((a) => a.status === "ACTIVE") || [],
+  const ads =
+      s?.ads
+        .filter((a) => a.status === "ACTIVE")
+        .sort((a, b) => (b.metrics.spend || 0) - (a.metrics.spend || 0)) || [],
     cs = campaigns(w.snapshot);
   return (
     <section
@@ -519,6 +522,9 @@ export function TestWorkflow({
   const eligible = w.contents.filter((c) =>
     c.nombre.toLowerCase().includes(search.toLowerCase()),
   );
+  const validSelection = selected.filter((id) =>
+    w.contents.some((c) => c.id === id && ready(c)),
+  );
   const latest = w.activity.find(
     (a) =>
       a.action === "Simulación" &&
@@ -557,11 +563,12 @@ export function TestWorkflow({
             <b>1. Leer resultados</b>
             <small>{s ? "Lectura disponible" : "Pendiente de consultar"}</small>
           </li>
-          <li data-done={selected.length > 0}>
+          <li data-done={validSelection.length > 0}>
             <Video size={18} />
             <b>2. Preparar videos</b>
             <small>
-              {selected.length} seleccionados / {w.settings.maxTests} por tanda
+              {validSelection.length} seleccionados / {w.settings.maxTests} por
+              tanda
             </small>
           </li>
           <li data-done={!!latest}>
@@ -662,7 +669,7 @@ export function TestWorkflow({
                       !w.canManage ||
                       busy ||
                       (!selected.includes(c.id) &&
-                        selected.length >= w.settings.maxTests)
+                        validSelection.length >= w.settings.maxTests)
                     }
                     checked={selected.includes(c.id) && ok}
                     onChange={(e) =>
@@ -726,14 +733,14 @@ export function TestWorkflow({
                 action: "select",
                 range: w.range,
                 campaignId: campaign!.id,
-                items: selected.map((id) => ({
+                items: validSelection.map((id) => ({
                   id,
                   fingerprint: w.contents.find((c) => c.id === id)!.fingerprint,
                 })),
               })
             }
           >
-            Guardar tanda · {selected.length} videos
+            Guardar tanda · {validSelection.length} videos
           </button>
           <small className="ads-attribution-note">
             Guarda una selección para revisar. Un video sin vínculo puede haber

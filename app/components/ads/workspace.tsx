@@ -792,7 +792,7 @@ function BrandWorkspace({
             {tab === "reglas" && (
               <>
                 <TestWorkflow
-                  key={`${selectedId}:${w.loadedAt}`}
+                  key={`${selectedId}:${w.revision}`}
                   w={w}
                   snapshot={s}
                   campaign={campaign}

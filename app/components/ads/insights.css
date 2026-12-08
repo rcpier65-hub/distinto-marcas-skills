@@ -556,3 +556,62 @@
     max-height: 270px;
   }
 }
+/* Keep the working chart above the persistent composer on laptop screens. */
+@media (min-width: 901px) {
+  .ads-overview-grid .ads-section-head p {
+    display: none;
+  }
+  .ads-chart-readout {
+    min-height: 28px;
+    padding: 1px 0 3px;
+  }
+  .ads-chart-readout strong {
+    font-size: 18px;
+  }
+  .ads-chart-table {
+    margin: 6px 0;
+  }
+  .ads-chart-interactive > .ads-attribution-note {
+    display: none;
+  }
+}
+@media (min-width: 901px) and (max-height: 850px) {
+  .ads-campaign-selector {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    margin-bottom: 10px;
+  }
+  .ads-metrics article {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+  .ads-metrics strong {
+    font-size: 26px;
+  }
+  .ads-overview-grid .ads-panel {
+    padding: 12px;
+  }
+  .ads-overview-grid .ads-section-head {
+    margin-bottom: 6px;
+  }
+  .ads-chart-canvas {
+    height: 90px;
+  }
+  .ads-overview-grid .ads-submetrics {
+    padding-top: 6px;
+    margin-top: 6px;
+    font-size: 10px;
+  }
+  .ads-overview-grid .ads-submetrics strong {
+    font-size: 16px;
+  }
+  .ads-live-creatives.compact .ads-live-list {
+    max-height: 195px;
+  }
+  .ads-live-item {
+    padding: 7px 0;
+  }
+  .ads-app .ads-live-thumb {
+    height: 64px;
+  }
+}
