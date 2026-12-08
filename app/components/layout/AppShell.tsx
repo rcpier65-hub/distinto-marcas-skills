@@ -112,7 +112,14 @@ export function AppShell({ children, marcas, permisos, emailActivo, notificacion
     if (drawerOpen) {
       const prev = document.body.style.overflow
       document.body.style.overflow = 'hidden'
-      return () => { document.body.style.overflow = prev }
+      const onEscape = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') setDrawerOpen(false)
+      }
+      window.addEventListener('keydown', onEscape)
+      return () => {
+        document.body.style.overflow = prev
+        window.removeEventListener('keydown', onEscape)
+      }
     }
   }, [drawerOpen])
 
@@ -137,11 +144,13 @@ export function AppShell({ children, marcas, permisos, emailActivo, notificacion
       {/* ============== TOPBAR MOBILE ==============
           Sticky, ocupa altura --mk-mobile-topbar-height. Solo se muestra
           en <md. Tiene safe-area-top para iOS notch. */}
-      <header className="mk-mobile-topbar">
+      <header className={`mk-mobile-topbar ${adsWorkspace ? 'mk-ads-topbar' : ''}`}>
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
           aria-label="Abrir menú"
+          aria-expanded={drawerOpen}
+          aria-controls="workspace-navigation"
           className="mk-topbar-btn"
         >
           <Menu size={22} />
@@ -168,17 +177,17 @@ export function AppShell({ children, marcas, permisos, emailActivo, notificacion
       {/* ============== BACKDROP DRAWER (mobile) ============== */}
       {drawerOpen && (
         <div
-          className="mk-drawer-backdrop"
+          className={`mk-drawer-backdrop ${adsWorkspace ? 'mk-ads-backdrop' : ''}`}
           onClick={() => setDrawerOpen(false)}
           aria-hidden
         />
       )}
 
       {brandWorkspace && <button className="st-rail-button" aria-label="Mostrar navegación" onClick={() => setDrawerOpen(!drawerOpen)}><Menu size={20}/></button>}
-      <div className={`mk-shell ${brandWorkspace ? 'st-brand-shell' : ''}`}>
+      <div className={`mk-shell ${brandWorkspace ? 'st-brand-shell' : ''} ${adsWorkspace ? 'mk-ads-shell' : ''}`}>
         {/* Sidebar — en desktop: posición sticky en flujo.
             En mobile: position fixed con transform translateX. */}
-        <div className={`mk-sidebar-wrap ${drawerOpen ? 'mk-sidebar-open' : ''}`}>
+        <div id="workspace-navigation" inert={adsWorkspace && !drawerOpen ? true : undefined} className={`mk-sidebar-wrap ${drawerOpen ? 'mk-sidebar-open' : ''}`}>
           <Sidebar
             onOpenPalette={() => { setPaletteOpen(true); setDrawerOpen(false) }}
             webAssistantOwner={webAssistantOwner}

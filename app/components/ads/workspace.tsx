@@ -25,7 +25,6 @@ import {
   TrendingUp,
   LayoutGrid,
   Megaphone,
-  ShieldCheck,
 } from "lucide-react";
 import {
   queue,
@@ -82,44 +81,40 @@ export function AdsWorkspace({
   };
   return (
     <div className="ads-app">
-      <aside className="ads-brands">
-        <Link href="/ads" className="ads-wordmark">
-          <Megaphone size={22} />
-          Ads<span>Distinto</span>
-        </Link>
-        <p className="ads-eyebrow">ESPACIOS DE MARCA</p>
-        {brands.map((b) => (
-          <button
-            key={b.id}
-            onClick={() => change(b.slug)}
-            className={slug === b.slug ? "selected" : ""}
-          >
-            <span className="ads-brand-icon">
-              {b.emoji_marca || b.nombre.slice(0, 1)}
-            </span>
-            <span>{b.nombre}</span>
-            <i className={b.ad_account_id ? "connected" : ""} />
-          </button>
-        ))}
-        <div className="ads-brand-foot">
-          <ShieldCheck size={16} />
-          Datos separados por marca
-        </div>
-      </aside>
       <div className="ads-main">
-        <div className="ads-mobile-brand">
-          <label htmlFor="ads-brand">Marca</label>
-          <select
-            id="ads-brand"
-            value={slug}
-            onChange={(e) => change(e.target.value)}
-          >
-            {brands.map((b) => (
-              <option key={b.id} value={b.slug}>
-                {b.nombre}
-              </option>
-            ))}
-          </select>
+        <div className="ads-account-bar">
+          <div className="ads-product">
+            <span className="ads-product-icon">
+              <Megaphone size={22} />
+            </span>
+            <div>
+              <strong>Ads</strong>
+              <span>Distinto Studio</span>
+            </div>
+          </div>
+          <label className="ads-account-picker" htmlFor="ads-brand">
+            <span>Cuenta / marca</span>
+            <select
+              id="ads-brand"
+              value={slug}
+              onChange={(e) => change(e.target.value)}
+              disabled={!brands.length}
+            >
+              {!brands.length && (
+                <option value="">Sin marcas disponibles</option>
+              )}
+              {brands.map((b) => (
+                <option key={b.id} value={b.slug}>
+                  {b.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="ads-account-status">
+            {brands.find((b) => b.slug === slug)?.ad_account_id
+              ? "Meta conectada"
+              : "Conexión pendiente"}
+          </span>
         </div>
         {slug ? (
           <BrandWorkspace key={slug} slug={slug} />
@@ -220,7 +215,11 @@ function BrandWorkspace({ slug }: { slug: string }) {
           <h1>{w?.brand.nombre || "Ads"}</h1>
           <p>Del contenido a resultados que puedes medir.</p>
         </div>
-        <button className="ads-chat-toggle" onClick={() => setChatOpen(true)}>
+        <button
+          className="ads-chat-toggle"
+          aria-label="Asistente Ads"
+          onClick={() => setChatOpen(true)}
+        >
           <MessageSquare size={18} />
           Asistente Ads
         </button>
@@ -725,7 +724,9 @@ function BrandWorkspace({ slug }: { slug: string }) {
                   w.activity.map((a) => (
                     <details className="ads-history" key={a.id}>
                       <summary>
-                        <span>{a.action} · {a.actor_name}</span>
+                        <span>
+                          {a.action} · {a.actor_name}
+                        </span>
                         <time>{at(a.created_at)}</time>
                       </summary>
                       {a.action === "Simulación" ? (
