@@ -36,7 +36,9 @@ export async function GET(
     )
       return new Response(null, { status: 404 });
     let url = v.video_con_musica_url || v.video_sin_musica_url;
-    if (v.storage_path && new URL(url).pathname.startsWith("/api/ads/media/")) {
+    const owned=(await strategyDB().query("SELECT id FROM ads_files WHERE publicacion_id=$1 AND storage_path=$2",[v.publicacion_id,v.storage_path])).rows[0];
+    const origin=process.env.META_MCP_ORIGIN || "https://app.distintostudio.com";
+    if (v.storage_path && owned && url===`${origin}/api/ads/media/${owned.id}`) {
       const { data, error } = await createServiceClient()
         .storage.from("ads-videos")
         .createSignedUrl(v.storage_path, 120);
