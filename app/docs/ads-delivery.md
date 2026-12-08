@@ -30,3 +30,18 @@ Pruebas: scripts/test-ads-delivery.ts y scripts/test-ads-delivery-live.cjs.
 La prueba live usa una cuenta QA propia temporal y no accede como ningún empleado.
 Las expectativas exactas 1/6 son la instantánea de esta revisión; si Pedro cambia
 anuncios en Meta, cotejar el estado real antes de ajustar esas aserciones.
+
+Publicado y verificado el 8-dic-2026: `/api/version` = `8eae244d`, basado en
+producción `6217d2e8` (revalidada justo antes de promover). El candidato y producción
+usan la misma imagen `sha256:0ff7412778cf78b1364b02c7bdc4e0ac307bbe4894cd31d6649f470318b9ea44`.
+Se conservaron compose, app.env y las tres redes existentes; quedó imagen de respaldo.
+
+- TypeScript, lint afectado, build de Next, pruebas puras de delivery y campañas:
+  aprobados. La prueba live pasó en candidato y producción, incluyendo aislamiento
+  de marca, sesión, Origin y conservación exacta de métricas/Shopify/comparación.
+- Navegador real a 1366×900 y 390×844: selector de campaña, 1 activo/7 total,
+  compras destacadas a la derecha, pausados grises y aprendizaje del conjunto.
+  Refresco manual conserva el periodo y resultados. No prueba de teléfono físico.
+- Se cerró la presencia de Oficina de QA y se eliminaron su miembro y usuario Auth,
+  credenciales temporales, contenedor candidato y túnel local. Sin correos enviados,
+  cambios de anuncios, presupuestos ni permisos de automatización.
