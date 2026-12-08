@@ -85,48 +85,46 @@ export function AdsWorkspace({
     setSlug(s);
     history.replaceState(null, "", `/ads?marca=${encodeURIComponent(s)}`);
   };
+  const selectedBrand = brands.find((b) => b.slug === slug);
   return (
     <div className="ads-app">
       <div className="ads-main">
-        <div className="ads-account-bar">
-          <div className="ads-product">
-            <span className="ads-product-icon">
-              <Megaphone size={22} />
-            </span>
-            <div>
-              <strong>Ads</strong>
-              <span>Distinto Studio</span>
-            </div>
-          </div>
-          <label className="ads-account-picker" htmlFor="ads-brand">
-            <span>Cuenta / marca</span>
-            <select
-              id="ads-brand"
-              value={slug}
-              onChange={(e) => change(e.target.value)}
-              disabled={!brands.length}
+        <header className="ads-header">
+          <h1>{selectedBrand?.nombre || "Ads"}</h1>
+          <div className="ads-account-bar">
+            <label className="ads-account-picker" htmlFor="ads-brand">
+              <span>Cuenta / marca</span>
+              <select
+                id="ads-brand"
+                value={slug}
+                onChange={(e) => change(e.target.value)}
+                disabled={!brands.length}
+              >
+                {!brands.length && (
+                  <option value="">Sin marcas disponibles</option>
+                )}
+                {brands.map((b) => (
+                  <option key={b.id} value={b.slug}>
+                    {b.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span
+              className="ads-account-status"
+              data-connected={!!selectedBrand?.ad_account_id}
             >
-              {!brands.length && (
-                <option value="">Sin marcas disponibles</option>
-              )}
-              {brands.map((b) => (
-                <option key={b.id} value={b.slug}>
-                  {b.nombre}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="ads-account-status">
-            {brands.find((b) => b.slug === slug)?.ad_account_id
-              ? "Meta conectada"
-              : "Conexión pendiente"}
-          </span>
-        </div>
+              {selectedBrand?.ad_account_id
+                ? "Meta conectada"
+                : "Conexión pendiente"}
+            </span>
+          </div>
+        </header>
         {slug ? (
           <BrandWorkspace
             key={slug}
             slug={slug}
-            brandName={brands.find((b) => b.slug === slug)?.nombre || "Ads"}
+            brandName={selectedBrand?.nombre || "Ads"}
           />
         ) : (
           <p>No tienes marcas disponibles.</p>
@@ -224,13 +222,6 @@ function BrandWorkspace({
     ready = w ? queue(w.contents, w.settings) : [];
   return (
     <>
-      <header className="ads-header">
-        <div>
-          <p className="ads-eyebrow">CENTRO DE PUBLICIDAD</p>
-          <h1>{w?.brand.nombre || "Ads"}</h1>
-          <p>Del contenido a resultados que puedes medir.</p>
-        </div>
-      </header>
       <div className="ads-toolbar">
         <div className="ads-dates">
           <label>
