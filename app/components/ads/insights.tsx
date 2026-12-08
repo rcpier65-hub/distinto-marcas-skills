@@ -554,7 +554,7 @@ export function TestWorkflow({
             </p>
           </div>
           <span className="ads-badge">
-            <PauseCircle size={14} /> Ejecución apagada
+            <PauseCircle size={14} /> Preparación manual
           </span>
         </div>
         <ol className="ads-workflow-steps">
@@ -581,7 +581,7 @@ export function TestWorkflow({
           <li>
             <PauseCircle size={18} />
             <b>4. Aplicar mejoras</b>
-            <small>Sin publicación ni gasto automático</small>
+            <small>Configura el flujo en Automatización</small>
           </li>
         </ol>
         {campaign && (

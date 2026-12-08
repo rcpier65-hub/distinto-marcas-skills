@@ -1,0 +1,161 @@
+.ads-auto {
+  padding: 22px;
+  display: grid;
+  gap: 16px;
+}
+.ads-auto header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ads-auto header > div {
+  flex: 1;
+}
+.ads-auto h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 21px;
+}
+.ads-auto p {
+  margin: 5px 0;
+  font-size: 13px;
+  color: #726882;
+}
+.ads-auto button,
+.ads-auto select {
+  border: 1px solid #e5dcef;
+  border-radius: 13px;
+  background: #ffffffb8;
+  padding: 10px 13px;
+  color: inherit;
+  font: inherit;
+}
+.ads-auto button {
+  cursor: pointer;
+}
+.ads-auto button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ads-auto button.ads-primary {
+  background: linear-gradient(100deg, #743cff, #ab3cf4);
+  color: white;
+}
+.ads-auto-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.ads-auto-modes button {
+  text-align: left;
+  display: grid;
+  gap: 5px;
+}
+.ads-auto-modes button[aria-pressed="true"] {
+  border-color: #9c6ef7;
+  background: #ede6ffa8;
+  box-shadow: 0 3px 16px #804cd915;
+}
+.ads-auto small {
+  display: block;
+  font-size: 12px;
+  color: #7b718b;
+}
+.ads-auto-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+.ads-auto-fields label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+.ads-auto-fields select {
+  max-width: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+.ads-auto-options,
+.ads-auto-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.ads-auto-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.ads-auto-options select {
+  padding: 5px 12px;
+}
+.ads-auto-actions button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.ads-auto-flow {
+  background: #f1ebff80;
+  border: 1px solid #ece4ff;
+  padding: 14px;
+  border-radius: 17px;
+  font-size: 13px;
+}
+.ads-auto-jobs article {
+  padding: 12px 0;
+  border-bottom: 1px solid #eee5f6;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 13px;
+}
+.ads-auto-jobs article > div {
+  flex: 1;
+}
+.ads-auto-jobs article > span {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #eee6ff;
+  font-size: 11px;
+}
+.ads-auto-jobs a {
+  color: #7d37db;
+  font-size: 12px;
+}
+.ads-auto-error {
+  background: #fff0f2;
+  padding: 12px;
+  border-radius: 12px;
+  color: #9c2944 !important;
+}
+.ads-auto details {
+  font-size: 13px;
+}
+.ads-auto summary {
+  cursor: pointer;
+  color: #783bc3;
+}
+@media (max-width: 600px) {
+  .ads-auto {
+    padding: 14px;
+  }
+  .ads-auto-modes {
+    grid-template-columns: 1fr;
+  }
+  .ads-auto-fields {
+    grid-template-columns: 1fr;
+  }
+  .ads-auto header {
+    flex-wrap: wrap;
+  }
+  .ads-auto-jobs article {
+    flex-wrap: wrap;
+  }
+}

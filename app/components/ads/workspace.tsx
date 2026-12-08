@@ -49,6 +49,7 @@ import {
 } from "./insights";
 import "./workspace.css";
 import "./insights.css";
+import { AutomationControl } from "./automation";
 const today = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Lima",
@@ -791,16 +792,20 @@ function BrandWorkspace({
             )}
             {tab === "reglas" && (
               <>
-                <TestWorkflow
-                  key={`${selectedId}:${w.revision}`}
-                  w={w}
-                  snapshot={s}
-                  campaign={campaign}
-                  onAction={action}
-                  busy={busy}
-                />
+                <AutomationControl key={w.brand.id} w={w} />
                 <details className="ads-advanced-rules">
-                  <summary>Reglas y evaluación detallada</summary>
+                  <summary>Preparar una tanda manual</summary>
+                  <TestWorkflow
+                    key={`${selectedId}:${w.revision}`}
+                    w={w}
+                    snapshot={s}
+                    campaign={campaign}
+                    onAction={action}
+                    busy={busy}
+                  />
+                </details>
+                <details className="ads-advanced-rules">
+                  <summary>Simulación opcional con costo objetivo</summary>
                   <Rules
                     key={`${w.brand.id}:${w.revision}`}
                     w={w}

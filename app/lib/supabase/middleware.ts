@@ -29,6 +29,7 @@ export async function updateSession(request: NextRequest) {
     p === '/reservar/diagnostico' || p === '/api/reservas' || p === '/api/reservas/disponibilidad' ||
     p === '/api/integraciones/crecefacil-agenda' || // narrow HMAC-authenticated booking bridge
     p === '/api/version' ||
+    p.startsWith('/api/ads/automation/media/') || // video de un job autorizado, HMAC + vencimiento propios
     p.startsWith('/api/cron') ||
     p.startsWith('/api/v1') ||
     p.startsWith('/api/render-grilla') ||

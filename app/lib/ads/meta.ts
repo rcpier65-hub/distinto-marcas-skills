@@ -10,7 +10,7 @@ import {
 } from "./model";
 import { previousMonth } from "./analysis";
 type Row = Record<string, unknown>;
-async function graph(
+export async function graph(
   path: string,
   params: Record<string, string>,
   token: string,
@@ -34,7 +34,7 @@ async function graph(
     );
   return data;
 }
-async function pages(
+export async function pages(
   path: string,
   params: Record<string, string>,
   token: string,
