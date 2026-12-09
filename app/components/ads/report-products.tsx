@@ -12,7 +12,7 @@ export function ReportProducts({ current: m, hasWeb }: { current: MesDirecto; ha
   const rows = view === "ranking" ? all.slice(0,10) : all;
   const max = Math.max(1, ...rows.map(p => p[sort]));
   return <section className="ads-panel ads-product-report" aria-label="Productos más vendidos de Shopify">
-    <div className="ads-section-head"><div><h3><Package size={18} aria-hidden="true" /> Productos más vendidos</h3><p className="ads-report-note">Shopify · {labelMes(m.mes)}</p></div>
+    <div className="ads-section-head"><div><h3><Package size={18} aria-hidden="true" /> Productos más vendidos</h3><p className="ads-report-note">{hasWeb ? `Shopify · ${labelMes(m.mes)}` : "Sin tienda Shopify conectada"}</p></div>
       {hasWeb && <div className="ads-report-view-switch" role="group" aria-label="Vista de productos">
         <button aria-pressed={view === "ranking"} onClick={() => setView("ranking")}><BarChart3 size={15} />Ranking</button><button aria-pressed={view === "table"} onClick={() => setView("table")}><Table2 size={15} />Tabla</button>
       </div>}

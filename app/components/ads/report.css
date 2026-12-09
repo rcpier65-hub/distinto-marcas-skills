@@ -530,7 +530,7 @@
 .ads-history-y{position:absolute;top:0;font-size:10px;color:#8c7c99}
 .ads-history-chart>svg{position:absolute;left:0;top:25px;width:100%;height:210px}
 .ads-history-hits{position:absolute;inset:25px 0 0;display:flex}
-.ads-history-hits>button{flex:1;min-width:0;position:relative;border-radius:12px;color:#82728e;background:transparent;outline-offset:-3px}
+.ads-report .ads-history-hits>button{border:0;box-shadow:none;flex:1;min-width:0;position:relative;border-radius:12px;color:#82728e;background:transparent;outline-offset:-3px}
 .ads-history-hits>button:hover,.ads-history-hits>button[aria-pressed=true]{background:#b989f30b}
 .ads-history-hits>button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #b996ea55}
 .ads-history-hits span{position:absolute;bottom:3px;left:0;right:0;font-size:11px;white-space:nowrap;text-transform:capitalize}

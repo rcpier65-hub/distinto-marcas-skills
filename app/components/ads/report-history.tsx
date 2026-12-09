@@ -28,6 +28,7 @@ export function ReportHistory({ months, currentMonth, selectedMonth, hasWeb, nam
     if (v == null) return "";
     return `${i === 0 || values[i - 1] == null ? "M" : "L"}${x(i)},${y(v)}`;
   }).join(" ");
+  const help = !hasWeb && metric === "sales" ? "Ventas directas informadas por el cliente para esta marca." : !hasWeb && metric === "whatsapp" ? "Ventas directas informadas por el cliente, registradas como canal WhatsApp." : !hasWeb && metric === "whatsappOrders" ? "Pedidos directos informados por el cliente, registrados como canal WhatsApp." : REPORT_METRICS[metric].help;
   const columns = (group === "all" ? keys : groups[group]).filter(available);
   return <section className="ads-panel ads-monthly-history" aria-label="Historial mensual general">
     <div className="ads-section-head">
@@ -64,12 +65,12 @@ export function ReportHistory({ months, currentMonth, selectedMonth, hasWeb, nam
               {mode === "bars" ? values.map((v, i) => v != null && <rect key={rows[i].month} x={x(i) - Math.min(24, 300 / rows.length)} y={y(v)} width={Math.min(48, 600 / rows.length)} height={v === 0 ? 2 : 190 - y(v)} rx={5} fill={rows[i].month === focus?.month ? "#7040c4" : "#ab82ee"} opacity={rows[i].partial ? .55 : 1} />)
                 : <><path d={line} fill="none" stroke="#8d56db" strokeWidth={3} vectorEffect="non-scaling-stroke" />{values.map((v, i) => v != null && <circle key={rows[i].month} cx={x(i)} cy={y(v)} r={5} fill={rows[i].partial ? "#d9c3f8" : "#8d56db"} stroke="white" strokeWidth={2} vectorEffect="non-scaling-stroke" />)}</>}
             </svg>
-            <div className="ads-history-hits">{rows.map((r, i) => <button key={r.month} aria-label={`${labelMes(r.month)}: ${formatMetric(metric, values[i])} ${REPORT_METRICS[metric].label}${r.partial ? ", mes en curso" : ""}`} aria-pressed={focus?.month === r.month} onMouseEnter={() => setHover(r.month)} onFocus={() => setHover(r.month)} onClick={() => { setHover(r.month); if (r.data) onMonth(r.month); }}>
+            <div className="ads-history-hits" onMouseLeave={() => setHover(null)}>{rows.map((r, i) => <button key={r.month} aria-label={`${labelMes(r.month)}: ${formatMetric(metric, values[i])} ${REPORT_METRICS[metric].label}${r.partial ? ", mes en curso" : ""}`} aria-pressed={focus?.month === r.month} onMouseEnter={() => setHover(r.month)} onFocus={() => setHover(r.month)} onClick={() => { setHover(r.month); if (r.data) onMonth(r.month); }}>
               {values[i] == null && <em>—</em>}<span>{labelMes(r.month).slice(0, 3)} {r.month.slice(2, 4)}{r.partial ? "*" : ""}</span>
             </button>)}</div>
           </div>
         </div>
-        <p className="ads-report-note">{REPORT_METRICS[metric].help} Pasa el mouse o toca un mes para ver su valor.</p>
+        <p className="ads-report-note">{help} Pasa el mouse o toca un mes para ver su valor.</p>
       </>}
     <p className="ads-report-note">Los meses sin información se muestran con —. El mes en curso es parcial; no se compara con un mes cerrado. Los datos históricos conservan la fuente del reporte anterior.</p>
   </section>;
