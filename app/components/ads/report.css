@@ -386,7 +386,8 @@
   letter-spacing: -1px;
   font-variant-numeric: tabular-nums;
 }
-.ads-report-funnel-stage small {
+.ads-report .ads-report-funnel-stage small {
+  color: #fff;
   font-size: 10px;
   line-height: 1.4;
 }
