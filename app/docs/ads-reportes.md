@@ -54,3 +54,12 @@ No se cambiaron anuncios, presupuestos, automatización activa ni vínculos de M
 - API pública: mismas cifras, aislamiento, fuentes autorizadas y controles de acceso aprobados. Navegador público: `/reportes` lleva al reporte sin PIN y el selector conserva la pestaña al cambiar de marca. Guardado del formulario comprobado con las mismas cifras autorizadas.
 - Se observó un error React #310 en el AppRouter al interrumpir con navegación la transición de login de QA. La carga directa nueva y la navegación TypHouse → Mil Ideas se verificaron sin errores. No se modificó el router de Next ni el login en esta tarea.
 - Candidato sin automatización de Ads ni correo financiero habilitados. Las verificaciones no alteraron anuncios/presupuestos. Cuenta temporal propia, pestañas y túnel retirados al cerrar.
+
+## Embudo en Reporte — 9 diciembre 2026
+
+- Producción `/api/version` = `cc90bda3`, basada en `bb80a2bb`. Se conservaron los cambios de todos los módulos; commits `1dbb0f51` y `cc90bda3`.
+- `ReportFunnel` aparece primero en la columna de resultados, antes del desglose por canal. Reutiliza `computeDirecto` y los formateadores del reporte anterior: conversaciones, pedidos web (solo TypHouse), pedidos WhatsApp, total directo en pedidos/soles, conversión y variación mensual cuando existe base.
+- Noviembre comprobado: TypHouse 2,222 conversaciones, 30 web, 241 WhatsApp, 271 directos y 10.8%; Mil Ideas 2,100 conversaciones, 110 pedidos y 5.2%, sin bloque Shopify. No se suman marketplaces ni el total general. La explicación distingue canales independientes y conversión comercial de atribución individual de Meta.
+- Diseño glass, franjas con números grandes y detalle de cálculo desplegable. Escritorio 1440×1000 y móvil 390×844 revisados con cuenta temporal propia; cero errores de consola y sin desborde horizontal. Corregido el color heredado de los textos pequeños, verificado blanco en el candidato final.
+- Lint afectado, compilación/TypeScript y `test-ads-brand-report.ts` aprobados. API pública comprobó cifras, acceso por marca, origen y anónimo. JS y CSS públicos cotejados por SHA-256 contra el build revisado. PDF anterior conservado, ya contiene su embudo.
+- Durante una actualización de TypHouse, Meta respondió temporalmente no disponible; el aviso y la última lectura conservada funcionaron. No se modificaron fórmulas, ventas informadas, campañas, presupuestos ni configuración. Cuenta temporal propia, candidato y túnel retirados. La imagen previa queda como respaldo; `app.env` y compose conservaron su SHA-256.
