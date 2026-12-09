@@ -324,6 +324,139 @@
   color: inherit;
   max-width: 100%;
 }
+.ads-report-funnel h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ads-report-funnel h3 svg {
+  color: #8351d0;
+}
+.ads-report-funnel-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 0.45fr);
+  gap: 24px;
+  align-items: center;
+}
+.ads-report-funnel-stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.ads-report-funnel-stage {
+  position: relative;
+  isolation: isolate;
+  padding: 14px 20px;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  text-align: center;
+  color: white;
+  min-width: 0;
+}
+.ads-report-funnel-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, #8e5be4, #6843cb);
+  clip-path: polygon(0 0, 100% 0, 95% 100%, 5% 100%);
+  border-radius: 10px;
+}
+.ads-report-funnel-web::before {
+  background: linear-gradient(110deg, #4e8bdd, #3464be);
+  clip-path: polygon(5% 0, 95% 0, 90% 100%, 10% 100%);
+}
+.ads-report-funnel-whatsapp::before {
+  background: linear-gradient(110deg, #269b8a, #167c70);
+  clip-path: polygon(10% 0, 90% 0, 85% 100%, 15% 100%);
+}
+.ads-report-funnel-stage > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ads-report-funnel-stage strong {
+  font-size: 30px;
+  line-height: 1.1;
+  letter-spacing: -1px;
+  font-variant-numeric: tabular-nums;
+}
+.ads-report-funnel-stage small {
+  font-size: 10px;
+  line-height: 1.4;
+}
+.ads-report-funnel-change {
+  opacity: 0.9;
+}
+.ads-report-funnel-result {
+  display: grid;
+  gap: 18px;
+  border-left: 1px solid #e7dff1;
+  padding-left: 24px;
+}
+.ads-report-funnel-result > div {
+  display: grid;
+  gap: 6px;
+}
+.ads-report-funnel-result span,
+.ads-report-funnel-result small {
+  font-size: 11px;
+  color: #7e708e;
+  line-height: 1.5;
+}
+.ads-report-funnel-total > strong {
+  font-size: 44px;
+  line-height: 1;
+  letter-spacing: -1.5px;
+}
+.ads-report-funnel-total b {
+  font-size: 17px;
+}
+.ads-report-funnel-conversion {
+  padding-top: 16px;
+  border-top: 1px solid #e7dff1;
+}
+.ads-report-funnel-conversion strong {
+  font-size: 30px;
+  line-height: 1;
+  color: #7151b2;
+}
+.ads-report-funnel-note {
+  margin-bottom: 8px;
+}
+.ads-report-funnel-help summary {
+  color: #7950b2;
+  font-size: 11px;
+  cursor: pointer;
+  width: fit-content;
+}
+.ads-report-funnel-help summary:focus-visible {
+  outline: 2px solid #9866e5;
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+@media (max-width: 1100px) {
+  .ads-report-funnel-layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .ads-report-funnel-result {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-left: 0;
+    padding: 16px 0 0;
+    border-top: 1px solid #e7dff1;
+    align-items: start;
+  }
+  .ads-report-funnel-conversion {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
 @media (max-width: 1000px) {
   .ads-report-grid {
     grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);

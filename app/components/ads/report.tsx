@@ -24,6 +24,7 @@ import {
 } from "@/lib/reportes/typhouse";
 import { reportedSales, type ClientSales } from "@/lib/reportes/client-sales";
 import { ReportePdf } from "@/components/reportes/reporte-pdf";
+import { ReportFunnel } from "./report-funnel";
 import "./report.css";
 const money = (v: number | null | undefined, c = "PEN") =>
   v == null
@@ -272,6 +273,7 @@ export function AdsReport({
           </div>
           <div className="ads-report-grid">
             <div className="ads-report-stack">
+              <ReportFunnel current={m} previous={prev} hasWeb={hasWeb} />
               <section className="ads-panel">
                 <div className="ads-section-head">
                   <h3>De la venta al canal</h3>
