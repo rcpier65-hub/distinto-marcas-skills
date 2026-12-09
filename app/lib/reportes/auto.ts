@@ -21,7 +21,7 @@ export const REPORTES_DIRECTOS: Record<string, { shopify: boolean; campanas: Fil
   'little-joe': { shopify: true, campanas: SOLO_LITTLE_JOE },
   'mil-ideas': { shopify: false, campanas: SOLO_MIL_IDEAS },
 }
-const SIN_SHOPIFY = { pedidos: 0, ingreso: 0, nuevos: 0, recurrentes: 0, topProductos: [] as { nombre: string; unidades: number; soles: number }[] }
+const SIN_SHOPIFY = { pedidos: 0, ingreso: 0, nuevos: 0, recurrentes: 0, productos: [] as { nombre: string; unidades: number; soles: number }[], topProductos: [] as { nombre: string; unidades: number; soles: number }[] }
 
 export async function mesExistente(slug: string, mes: string): Promise<MesRaw | null> {
   const db = await leerMesesDb()
@@ -71,6 +71,7 @@ export async function generarMesDirecto(slug: string, mes: string, opts: { publi
       nuevos: shop.nuevos,
       recurrentes: shop.recurrentes,
       topProductos: shop.topProductos,
+      productosShopify: shop.productos,
       topAnuncios: meta?.topAnuncios ?? (usarMetaPrevio ? x.topAnuncios ?? [] : []),
       fuenteMeta: meta ? 'auto' : usarMetaPrevio ? x.fuenteMeta : 'pendiente',
       publicado: opts.publicar ? true : !!x.publicado,

@@ -24,6 +24,9 @@ import {
 } from "@/lib/reportes/typhouse";
 import { reportedSales, type ClientSales } from "@/lib/reportes/client-sales";
 import { ReportePdf } from "@/components/reportes/reporte-pdf";
+import { ReportHistory } from "./report-history";
+import { ReportDecisions } from "./report-decisions";
+import { ReportProducts } from "./report-products";
 import { ReportFunnel } from "./report-funnel";
 import "./report.css";
 const money = (v: number | null | undefined, c = "PEN") =>
@@ -94,7 +97,6 @@ export function AdsReport({
       setBusy(true);
       setError("");
       setNotice("");
-      setData(null);
       try {
         let d = await get();
         if (n !== ref.current) return;
@@ -271,9 +273,12 @@ export function AdsReport({
               }
             />
           </div>
+          <ReportDecisions current={m} previous={prev} currentMonth={maxMonth} />
+          <ReportHistory months={data?.report?.meses ?? []} currentMonth={maxMonth} selectedMonth={month} hasWeb={hasWeb} name={name} onMonth={setMonth} />
           <div className="ads-report-grid">
             <div className="ads-report-stack">
               <ReportFunnel current={m} previous={prev} hasWeb={hasWeb} />
+              <ReportProducts key={`${slug}:${month}`} current={m} hasWeb={hasWeb} />
               <section className="ads-panel">
                 <div className="ads-section-head">
                   <h3>De la venta al canal</h3>
@@ -390,19 +395,7 @@ export function AdsReport({
                   </details>
                 ) : null}
               </section>
-              {hasWeb && m.topProductos.length > 0 && (
-                <section className="ads-panel">
-                  <h3>Lo más vendido en Shopify</h3>
-                  <div className="ads-report-products">
-                    {m.topProductos.map((p) => (
-                      <div key={p.nombre}>
-                        <span>{p.nombre}</span>
-                        <b>{p.unidades} uds.</b>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
+
             </div>
             <div className="ads-report-stack">
               {data?.canEdit && data.automatic ? (
@@ -449,43 +442,6 @@ export function AdsReport({
               </section>
             </div>
           </div>
-          <details className="ads-panel ads-report-history">
-            <summary>Historial mensual</summary>
-            <div>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Mes</th>
-                    <th>Venta directa</th>
-                    {hasWeb && <th>Shopify</th>}
-                    <th>Pedidos directos</th>
-                    <th>Inversión Meta</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data?.report?.meses
-                    .slice()
-                    .reverse()
-                    .map((raw) => {
-                      const h = computeDirecto(raw);
-                      return (
-                        <tr key={h.mes}>
-                          <th>
-                            <button onClick={() => setMonth(h.mes)}>
-                              {labelMes(h.mes)}
-                            </button>
-                          </th>
-                          <td>{money(h.solesTotales)}</td>
-                          {hasWeb && <td>{money(h.solesWeb)}</td>}
-                          <td>{num(h.pedidosTotales)}</td>
-                          <td>{money(h.gastoAdsUsd, "USD")}</td>
-                        </tr>
-                      );
-                    })}
-                </tbody>
-              </table>
-            </div>
-          </details>
           <ReportePdf
             nombre={name}
             m={m}

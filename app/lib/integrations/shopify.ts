@@ -65,6 +65,7 @@ export type ResumenShopify = {
   nuevos: number           // primera compra del cliente
   recurrentes: number      // el cliente ya había comprado antes
   topProductos: { nombre: string; unidades: number; soles: number }[]
+  productos: { nombre: string; unidades: number; soles: number }[]
 }
 
 /** Resumen de un mes ('YYYY-MM', horario Lima). */
@@ -80,15 +81,15 @@ export async function resumenMesShopify(mes: string): Promise<ResumenShopify> {
   const sig = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
   const fin = `${sig}-01T00:00:00-05:00`
   let cursor: string | null = null
-  const out: ResumenShopify = { pedidos: 0, ingreso: 0, nuevos: 0, recurrentes: 0, topProductos: [] }
+  const out: ResumenShopify = { pedidos: 0, ingreso: 0, nuevos: 0, recurrentes: 0, topProductos: [], productos: [] }
   const productos = new Map<string, { unidades: number; soles: number }>()
   for (let pagina = 0; pagina < 40; pagina++) {
     const d = await gql(`{ orders(first: 100, ${cursor ? `after: "${cursor}",` : ''} query: "created_at:>=${ini} created_at:<${fin}") {
       pageInfo { hasNextPage endCursor }
-      nodes { cancelledAt test displayFinancialStatus
+      nodes { id cancelledAt test displayFinancialStatus
         currentTotalPriceSet { shopMoney { amount currencyCode } }
         customerJourneySummary { customerOrderIndex }
-        lineItems(first: 50) { nodes { name quantity product { title } originalTotalSet { shopMoney { amount } } } } } } }`)
+        lineItems(first: 50) { pageInfo { hasNextPage endCursor } nodes { name quantity product { title } originalTotalSet { shopMoney { amount } } } } } } }`)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     for (const o of d.orders.nodes as any[]) {
       if (o.cancelledAt || o.test) continue
@@ -99,7 +100,24 @@ export async function resumenMesShopify(mes: string): Promise<ResumenShopify> {
       const idx = o.customerJourneySummary?.customerOrderIndex
       if (idx != null && Number(idx) > 1) out.recurrentes++
       else out.nuevos++
-      for (const li of o.lineItems?.nodes ?? []) {
+      const items = [...(o.lineItems?.nodes ?? [])];
+      let pageInfo = o.lineItems?.pageInfo;
+      const seen = new Set<string>();
+      for (let page = 0; pageInfo?.hasNextPage; page++) {
+        if (!pageInfo.endCursor || seen.has(pageInfo.endCursor) || page >= 40)
+          throw new Error('Shopify no entregó todos los productos; se conserva el reporte anterior');
+        seen.add(pageInfo.endCursor);
+        const more = await gql(`query ReportOrderItems($id: ID!, $after: String!) {
+          order(id: $id) { lineItems(first: 100, after: $after) {
+            pageInfo { hasNextPage endCursor }
+            nodes { name quantity product { title } originalTotalSet { shopMoney { amount } } }
+          } }
+        }`, { id: o.id, after: pageInfo.endCursor });
+        if (!more.order?.lineItems) throw new Error('No se pudo completar el detalle de productos de Shopify');
+        items.push(...more.order.lineItems.nodes);
+        pageInfo = more.order.lineItems.pageInfo;
+      }
+      for (const li of items) {
         const nombre = (li.product?.title ?? li.name ?? 'Producto').trim()
         const p = productos.get(nombre) ?? { unidades: 0, soles: 0 }
         p.unidades += Number(li.quantity ?? 0)
@@ -112,8 +130,9 @@ export async function resumenMesShopify(mes: string): Promise<ResumenShopify> {
     cursor = d.orders.pageInfo.endCursor
   }
   out.ingreso = Math.round(out.ingreso * 100) / 100
-  out.topProductos = [...productos.entries()]
+  out.productos = [...productos.entries()]
     .map(([nombre, v]) => ({ nombre, unidades: v.unidades, soles: Math.round(v.soles * 100) / 100 }))
-    .sort((a, b) => b.unidades - a.unidades).slice(0, 5)
+    .sort((a, b) => b.unidades - a.unidades || b.soles - a.soles)
+  out.topProductos = out.productos.slice(0, 5)
   return out
 }

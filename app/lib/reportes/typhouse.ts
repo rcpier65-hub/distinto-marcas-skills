@@ -54,6 +54,7 @@ export type ExtraDirecto = {
   nuevos?: number
   recurrentes?: number
   topProductos?: { nombre: string; unidades: number; soles: number }[]
+  productosShopify?: { nombre: string; unidades: number; soles: number }[]
   topAnuncios?: { nombre: string; conversaciones: number; costoUsd: number }[]
   objetivoSoles?: number | null
   /* Lo que puso el cliente (ventas totales del mes). null = pendiente. */

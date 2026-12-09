@@ -92,7 +92,7 @@ export async function POST(req: Request) {
     }
     const prev = await mesExistente(d.marca, d.mes),
       age = Date.now() - Date.parse(prev?.extra?.actualizadoAt ?? "");
-    if (prev?.extra?.reporteVersion === 1 && age < (d.force ? 30000 : 600000))
+    if (prev?.extra?.reporteVersion === 1 && (!REPORTES_DIRECTOS[d.marca].shopify || prev.extra.productosShopify != null) && age < (d.force ? 30000 : 600000))
       return Response.json({ ok: true, raw: prev, avisos: [] });
     const key = `${d.marca}:${d.mes}`;
     let task = inFlight.get(key);
