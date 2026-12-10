@@ -1296,6 +1296,13 @@ function NuevaTareaModal({
     if (submitEnCurso.current) return
     if (!tipo) { toast.error('Elige el tipo: Post, Carrusel, Historia o Interno'); return }
     if (!nombre.trim()) { toast.error('Falta nombre'); return }
+    /* Una tarea Interno no va a la grilla. Si el nombre dice que es una
+       pieza para publicar, avisar antes de guardarla así (pasó con dos
+       carruseles de Manrique el 10-dic que nunca llegaron a la grilla). */
+    const piezaEnNombre = /\b(carrusel|carruseles|post|historia|historias)\b/i.exec(nombre)?.[1]
+    if (tipo === 'interno' && piezaEnNombre && !window.confirm(
+      `El nombre dice "${piezaEnNombre}", pero elegiste Interno: Interno NO aparece en la grilla de publicaciones.\n\nAceptar = guardar como Interno igual.\nCancelar = volver y elegir Post, Carrusel o Historia.`,
+    )) return
     if (tieneBoceto && (!marcaSlug || marcaSlug === 'interno')) { toast.error('Selecciona la marca principal del boceto'); return }
     if (esParaPublicar && redes.length === 0) { toast.error('Elige al menos una red'); return }
     if (esParaPublicar && !marcaSlug) { toast.error('Selecciona la marca'); return }
