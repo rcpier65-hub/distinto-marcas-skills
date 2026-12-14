@@ -37,6 +37,28 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  web-images-agent:
+    image: distinto-web-images-agent:v1
+    container_name: distinto-web-images-agent
+    restart: unless-stopped
+    env_file: ./web-images/agent.env
+    cpus: "0.5"
+    mem_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,size=128m
+    networks:
+      - default
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
 networks:
   transcriptor:
     external: true

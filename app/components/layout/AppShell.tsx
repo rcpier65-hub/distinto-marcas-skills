@@ -25,6 +25,7 @@ import { NotificationBell } from './NotificationBell'
 import { usaInicioAgenda } from '@/lib/inicio/preferencias'
 import { PendientesFlotantes } from './PendientesFlotantes'
 import { OwnerWebChatsLauncher } from '@/components/web-assistant/admin'
+import { ImageChatLauncher } from '@/components/web-images/chat'
 import { ChatFlotante } from './ChatFlotante'
 import { SonidosBridge } from './SonidosBridge'
 import { AvisoReunion } from './AvisoReunion'
@@ -52,6 +53,7 @@ type Props = {
   emailActivo?: string | null
   notificaciones?: Notificacion[]
   webAssistantOwner?: boolean
+  webImages?: boolean
 }
 
 /* Mapeo path → título humano para el topbar móvil. Si no matchea,
@@ -61,6 +63,7 @@ function getPageTitle(pathname: string | null): string {
   const seg = pathname.split('/').filter(Boolean)[0] ?? ''
   const titles: Record<string, string> = {
     ads: 'Ads',
+    'asistente-imagenes': 'IA · Imágenes web',
     cockpit: 'Cockpit',
     inicio: 'Inicio',
     'mis-recibos': 'Mis RH y pagos',
@@ -84,7 +87,7 @@ function getPageTitle(pathname: string | null): string {
   return titles[seg] ?? (seg ? seg.charAt(0).toUpperCase() + seg.slice(1) : 'Distinto')
 }
 
-export function AppShell({ children, marcas, permisos, emailActivo, notificaciones = [], webAssistantOwner = false }: Props) {
+export function AppShell({ children, marcas, permisos, emailActivo, notificaciones = [], webAssistantOwner = false, webImages = false }: Props) {
   const pathname = usePathname()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -191,6 +194,7 @@ export function AppShell({ children, marcas, permisos, emailActivo, notificacion
           <Sidebar
             onOpenPalette={() => { setPaletteOpen(true); setDrawerOpen(false) }}
             webAssistantOwner={webAssistantOwner}
+            webImages={webImages}
             marcas={marcas}
             permisos={permisos}
             emailActivo={emailActivo}
@@ -209,6 +213,7 @@ export function AppShell({ children, marcas, permisos, emailActivo, notificacion
       {!adsWorkspace && !brandCanvas && !creativeReview && !financeWorkspace && <div className={brandWorkspace ? "st-brand-chat" : undefined}><ChatFlotante /></div>}
       {!adsWorkspace && !brandCanvas && !creativeReview && !financeWorkspace && !usaInicioAgenda(permisos?.nombre) && permisos?.email && <PendientesFlotantes key={permisos.email} usuario={permisos.email} compact={brandWorkspace} />}
       {webAssistantOwner && !adsWorkspace && !brandCanvas && !creativeReview && <OwnerWebChatsLauncher finance={financeWorkspace} />}
+      {webImages && pathname !== '/asistente-imagenes' && !adsWorkspace && !brandCanvas && !creativeReview && !financeWorkspace && <ImageChatLauncher />}
       <SonidosBridge />
       {/* "¿Transcribimos?" cuando empieza una reunión (estilo Granola). */}
       {!brandCanvas && <AvisoReunion />}
