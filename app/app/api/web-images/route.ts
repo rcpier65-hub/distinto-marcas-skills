@@ -1,4 +1,4 @@
-import {imageActor,history,targets,folderFiles,chat,decide,failure} from '@/lib/web-images/server'
+import {imageActor,history,targets,folderFiles,privateDriveEnabled,chat,decide,failure} from '@/lib/web-images/server'
 import {requestSchema} from '@/lib/web-images/model'
 import {ImageError} from '@/lib/web-images/wordpress'
 export const runtime='nodejs'
@@ -8,7 +8,7 @@ export async function GET(req:Request){try{
  if(url.searchParams.has('folder'))return Response.json(await folderFiles(url.searchParams.get('folder')!),{headers:{'Cache-Control':'no-store'}})
  const messages=await history(a);let items:Awaited<ReturnType<typeof targets>>=[],connectionError=''
  try{items=await targets(url.searchParams.has('refresh'))}catch(e){connectionError=e instanceof ImageError?e.message:'No se pudo consultar JDH.'}
- return Response.json({messages,targets:items,owner:a.owner,connectionError},{headers:{'Cache-Control':'no-store'}})
+ return Response.json({messages,targets:items,owner:a.owner,drivePrivate:await privateDriveEnabled(),connectionError},{headers:{'Cache-Control':'no-store'}})
 }catch(e){return failure(e)}}
 export async function POST(req:Request){try{
  const a=await imageActor(req)

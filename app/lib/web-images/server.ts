@@ -46,7 +46,8 @@ async function driveGet(id:string,fields:string,token:string){
  if(!r.ok)throw new ImageError('No se puede abrir ese archivo. Comparte el enlace con la cuenta de Drive de la agencia.',400)
  return r.json()
 }
-async function driveToken(){const t=await getValidAccessToken();if(!t)throw new ImageError('Google Drive necesita reconectarse.',503);return t}
+export async function privateDriveEnabled(){const {data}=await createServiceClient().from('google_oauth_tokens').select('scope').eq('id',1).maybeSingle<{scope:string}>();return /https:\/\/www.googleapis.com\/auth\/drive(?:\.readonly)?(?:\s|$)/.test(data?.scope??'')}
+async function driveToken(){if(!await privateDriveEnabled())throw new ImageError('Para carpetas o archivos privados, Pedro debe conectar Drive desde este chat. Por ahora pega el enlace directo de una foto ya compartida.');const t=await getValidAccessToken();if(!t)throw new ImageError('Google Drive necesita reconectarse.',503);return t}
 export async function folderFiles(id:string){
  if(!/^[\w-]{10,150}$/.test(id))throw new ImageError('Enlace de Drive inválido.')
  const token=await driveToken(),f=await driveGet(id,'id,mimeType',token)
@@ -58,21 +59,31 @@ export async function folderFiles(id:string){
 }
 async function sourceFile(prompt:string,chosen?:string){
  const link=driveLink(prompt);if(!link)return null
- const token=await driveToken()
- let id=link.id
- if(link.folder){if(!chosen)throw new ImageError('Elige una foto de esa carpeta para continuar.');id=chosen}
- else if(chosen&&chosen!==id)throw new ImageError('La imagen no corresponde al enlace.')
- const f=await driveGet(id,'id,name,mimeType,size,parents,trashed',token)
- if(f.trashed||!['image/jpeg','image/png','image/webp'].includes(f.mimeType))throw new ImageError('Usa una foto JPG, PNG o WebP; no documentos ni videos.')
- if(link.folder&&!f.parents?.includes(link.id))throw new ImageError('Esa imagen no está dentro de la carpeta indicada.',403)
- if(Number(f.size)>12*1024*1024)throw new ImageError('La foto supera 12 MB. Exporta una versión más liviana.')
- const r=await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store',signal:AbortSignal.timeout(30000)})
+ let id=link.id,name='Foto de Drive',r:Response
+ if(await privateDriveEnabled()){
+  const token=await driveToken()
+  if(link.folder){if(!chosen)throw new ImageError('Elige una foto de esa carpeta para continuar.');id=chosen}
+  else if(chosen&&chosen!==id)throw new ImageError('La imagen no corresponde al enlace.')
+  const f=await driveGet(id,'id,name,mimeType,size,parents,trashed',token)
+  if(f.trashed||!['image/jpeg','image/png','image/webp'].includes(f.mimeType))throw new ImageError('Usa una foto JPG, PNG o WebP; no documentos ni videos.')
+  if(link.folder&&!f.parents?.includes(link.id))throw new ImageError('Esa imagen no está dentro de la carpeta indicada.',403)
+  if(Number(f.size)>12*1024*1024)throw new ImageError('La foto supera 12 MB. Exporta una versión más liviana.')
+  name=String(f.name).slice(0,200)
+  r=await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store',signal:AbortSignal.timeout(30000)})
+ }else{
+  if(link.folder)throw new ImageError('Para abrir carpetas, Pedro debe conectar Drive. Puedes pegar el enlace directo de una foto ya compartida.')
+  if(chosen&&chosen!==id)throw new ImageError('La imagen no corresponde al enlace.')
+  // Same public download mechanism as the existing publication covers. No sharing
+  // permissions are changed, and no OAuth credential is sent to this host.
+  r=await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`,{cache:'no-store',signal:AbortSignal.timeout(30000),redirect:'error'})
+  if(!r.ok||!r.headers.get('content-type')?.startsWith('image/')){await r.body?.cancel();throw new ImageError('No se puede leer esta foto. Usa un archivo ya compartido o pide a Pedro conectar Drive para acceder a archivos privados.')}
+ }
  if(!r.ok||!r.body)throw new ImageError('Drive no pudo descargar esa foto.')
  const reader=r.body.getReader(),parts:Uint8Array[]=[];let n=0
  try{for(;;){const c=await reader.read();if(c.done)break;n+=c.value.length;if(n>12*1024*1024){await reader.cancel();throw new ImageError('La foto supera 12 MB.')}parts.push(c.value)}}finally{reader.releaseLock()}
  let bytes:Buffer
  try{bytes=await sharp(Buffer.concat(parts),{limitInputPixels:40000000,animated:false}).rotate().resize({width:4000,height:4000,fit:'inside',withoutEnlargement:true}).webp({quality:90}).toBuffer()}catch{throw new ImageError('El archivo no se pudo validar como una foto JPG, PNG o WebP.')}
- return {bytes,name:String(f.name).slice(0,200)}
+ return {bytes,name}
 }
 async function intent(prompt:string,list:ImageTarget[],selected?:string){
  // A selected destination + one Drive URL is already an exact command. No AI

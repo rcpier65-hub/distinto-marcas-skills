@@ -19,6 +19,11 @@ No amplía el piloto de clientes ni los permisos del agente general de Retoz.
 - La carpeta de Drive muestra hasta 100 imágenes; para otra se utiliza el enlace
   directo. Solo se leen los archivos/carpetas indicados por el miembro autorizado.
 
+La conexión Google actual solo tiene Calendario: los enlaces directos de fotos ya
+compartidas funcionan igual que Portadas en Publicaciones, sin cambiar permisos.
+Para carpetas y fotos privadas, Pedro dispone de «Conectar Drive» (consentimiento
+OAuth). No se amplían permisos de Google ni se publican archivos automáticamente.
+
 ## Seguridad y consistencia
 
 Cada API verifica sesión real, miembro activo, asignación y marca activa. La UI no
