@@ -19,7 +19,7 @@ import {BannerConfigFields} from '@/components/diseno/banner-panel'
 import {WEB_CATEGORY,type BannerConfig} from '@/lib/diseno/banner-model'
 import { ReviewLink } from '@/components/creative-review/link';
 import { type SetStateAction, useEffect, useMemo, useRef, useState, useTransition } from 'react'
-import { Palette as IcoPaleta, ImageIcon as IcoPost, GalleryHorizontalEnd as IcoCarrusel, CircleFadingPlus as IcoHistoria, Briefcase as IcoInterno, X as IcoX, CalendarDays as IcoCal, Video as IcoVideo, Sun as IcoHoy, Check as IcoCheck, ChevronDown as IcoChevron, Sparkles as IcoMagia, Loader2 as IcoCargando, Clock as IcoReloj, ChevronLeft as IcoAnt, ChevronRight as IcoSig, Plus as IcoMas, Link2 as IcoLink, Trash2 as IcoBorrar } from 'lucide-react'
+import { ArrowUp as IcoOrdenAsc, ArrowDown as IcoOrdenDesc, Palette as IcoPaleta, ImageIcon as IcoPost, GalleryHorizontalEnd as IcoCarrusel, CircleFadingPlus as IcoHistoria, Briefcase as IcoInterno, X as IcoX, CalendarDays as IcoCal, Video as IcoVideo, Sun as IcoHoy, Check as IcoCheck, ChevronDown as IcoChevron, Sparkles as IcoMagia, Loader2 as IcoCargando, Clock as IcoReloj, ChevronLeft as IcoAnt, ChevronRight as IcoSig, Plus as IcoMas, Link2 as IcoLink, Trash2 as IcoBorrar } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { DisenoBocetoButton } from '@/components/diseno/boceto-button'
@@ -93,6 +93,7 @@ export type MarcaOption = {
 
 type SortField = 'marca' | 'nombre' | 'fechaDiseno' | 'fechaEntrega' | 'subEstado'
 type SortDir = 'asc' | 'desc'
+type KanbanSort = Partial<Record<SubEstadoDiseno, SortDir>>
 type Vista = 'tabla' | 'kanban'
 
 type Filters = {
@@ -175,6 +176,7 @@ export function DisenoView({
     hasta: '',
   })
   const [sort, setSort] = useState<{ field: SortField; dir: SortDir } | null>(null)
+  const [kanbanSort, setKanbanSort] = useState<KanbanSort>({})
   const [modalOpen, setModalOpen] = useState(false)
 
   /* Restaurar vista/filtros guardados (al montar). Sobrevive a entrar a una
@@ -189,6 +191,13 @@ export function DisenoView({
         const s = JSON.parse(raw)
         if (s.vista === 'tabla' || s.vista === 'kanban') setVista(s.vista)
         if (typeof s.search === 'string') setSearch(s.search)
+        if (s.kanbanSort && typeof s.kanbanSort === 'object') {
+          const saved: KanbanSort = {}
+          for (const col of KANBAN_COLUMNS) {
+            if (s.kanbanSort[col] === 'asc' || s.kanbanSort[col] === 'desc') saved[col] = s.kanbanSort[col]
+          }
+          setKanbanSort(saved)
+        }
         if (s.filters && typeof s.filters === 'object') {
           setFilters((f) => ({ ...f, ...s.filters }))
         }
@@ -201,10 +210,10 @@ export function DisenoView({
     try {
       sessionStorage.setItem(
         DISENO_VIEW_STATE_KEY,
-        JSON.stringify({ vista, search, filters }),
+        JSON.stringify({ vista, search, filters, kanbanSort }),
       )
     } catch {}
-  }, [restaurado, vista, search, filters])
+  }, [restaurado, vista, search, filters, kanbanSort])
 
   /* Si la URL trajo ?nuevo=1 (desde el botón en /grilla), abrir el modal
      de creación inmediatamente. Solo la primera vez (luego lo cierra
@@ -562,6 +571,8 @@ export function DisenoView({
             su propia columna) — Pedro pidió tener archivado como
             estado destino visible. */
         <KanbanVista
+          sort={kanbanSort}
+          onSort={(col) => setKanbanSort((prev) => ({ ...prev, [col]: (prev[col] ?? 'asc') === 'asc' ? 'desc' : 'asc' }))}
           entries={entries.filter((e) => {
             /* Replicar filtros relevantes para Kanban, pero ignorar
                filters.subEstado (que en tabla esconde por default
@@ -781,9 +792,11 @@ function TablaVista({
    ============================================================ */
 
 function KanbanVista({
-  entries, onMoveCard, onOpenCard, onArchive, onToggleHoy, hoy,
+  entries, sort, onSort, onMoveCard, onOpenCard, onArchive, onToggleHoy, hoy,
 }: {
   entries: DisenoEntry[]
+  sort: KanbanSort
+  onSort: (col: SubEstadoDiseno) => void
   onMoveCard: (id: string, newSub: SubEstadoDiseno) => void
   onOpenCard: (id: string) => void
   onArchive: (id: string) => void
@@ -835,12 +848,22 @@ function KanbanVista({
       }}>
         {KANBAN_COLUMNS.map((col) => {
           const cfg = SUBESTADO_CONFIG[col]
-          const items = entries.filter((e) => e.subEstado === col)
+          const dir = sort[col] ?? 'asc'
+          const items = entries.filter((e) => e.subEstado === col).sort((a, b) => {
+            const af = fechaRelevante(a), bf = fechaRelevante(b)
+            // Sin fecha siempre al final; los empates conservan su orden.
+            if (!af) return bf ? 1 : 0
+            if (!bf) return -1
+            return dir === 'asc' ? af.localeCompare(bf) : bf.localeCompare(af)
+          })
+          const SortIcon = dir === 'asc' ? IcoOrdenAsc : IcoOrdenDesc
           const isOver = dragOver === col
           const isArchived = col === 'archivado'
           return (
             <div
               key={col}
+              role="region"
+              aria-label={cfg.label}
               onDragOver={(e) => onDragOver(e, col)}
               onDragLeave={onDragLeave}
               onDrop={(e) => onDrop(e, col)}
@@ -876,7 +899,7 @@ function KanbanVista({
                 marginBottom: 2,
               }}>
                 <div style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 8,
+                  display: 'inline-flex', alignItems: 'center', gap: 8, flex: 1,
                 }}>
                   <span style={{
                     width: 8, height: 8, borderRadius: 999,
@@ -900,6 +923,20 @@ function KanbanVista({
                 }}>
                   {items.length}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => onSort(col)}
+                  aria-label={`${cfg.label}: mostrar fechas ${dir === 'asc' ? 'más recientes' : 'más antiguas'} primero`}
+                  title={`Orden actual: ${dir === 'asc' ? 'más antiguas' : 'más recientes'} primero. Fecha de diseño; si falta, entrega o publicación. Sin fecha al final.`}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                    width: 30, height: 30, padding: 0, marginLeft: 4, borderRadius: 9,
+                    border: '1px solid var(--mk-border-subtle)', background: 'var(--mk-bg-elevated)',
+                    color: 'var(--mk-text-secondary)', cursor: 'pointer',
+                  }}
+                >
+                  <SortIcon size={15} aria-hidden="true" />
+                </button>
               </div>
 
               {/* Cards */}
