@@ -1,5 +1,7 @@
 // Tablero de asignaciones explícitas e historial de diseño terminado.
 
+import {imageAccess} from '@/lib/web-images/server'
+import {JDH_BRAND} from '@/lib/web-images/model'
 import { bocetosDeDisenos } from '@/lib/diseno/boceto'
 import { actor } from '@/lib/estrategia/access'
 import { disenosParaReunion } from '@/lib/reuniones/diseno'
@@ -146,6 +148,7 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
   } catch { /* sin tabla todavía */ }
 
   const bocetos = await bocetosDeDisenos(await actor(), allRows.map(r => r.id))
+  const canPublishWeb=!!await imageAccess()
   const entries: DisenoEntry[] = allRows.map((r) => {
     const marca = Array.isArray(r.marca) ? r.marca[0] : r.marca
     const slug = marca?.slug ?? 'unknown'
@@ -165,6 +168,7 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
       marcaEmoji: marca?.emoji_marca ?? null,
       marcasTags: [primaryTag, ...extrasTags],
       esInterno: slug === 'interno',
+      canPublishWeb: canPublishWeb && r.marca_id===JDH_BRAND && (r.tipo_contenido??[]).includes('BANNER'),
       nombreTarea: r.nombre,
       descripcion: r.descripcion ?? null,
       fechaPublicacion: r.fecha_publicacion ?? null,

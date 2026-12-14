@@ -1,0 +1,59 @@
+'use client'
+/* eslint-disable @next/next/no-img-element */
+import {useCallback,useEffect,useRef,useState} from 'react'
+import {Check,ExternalLink,Eye,Globe,LoaderCircle,RefreshCw,Undo2,X} from 'lucide-react'
+import type {BannerBatch,BannerPublishData} from '@/lib/web-images/batch-model'
+const API='/api/web-images/banners'
+const button='inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-violet-200 bg-white px-3 py-2 text-sm font-medium text-violet-700 disabled:opacity-40'
+async function api<T>(path:string,body?:unknown):Promise<T>{
+ const res=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'})
+ const data=await res.json();if(!res.ok)throw Error(data.error||'No se pudo completar la solicitud.');return data
+}
+export function BannerPublishButton({taskId,label='Publicar',compact=false}:{taskId:string;label?:string;compact?:boolean}){
+ const dialog=useRef<HTMLDialogElement>(null),requestId=useRef<string|null>(null)
+ const [open,setOpen]=useState(false),[data,setData]=useState<BannerPublishData|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[approved,setApproved]=useState(false)
+ const load=useCallback(async()=>{const value=await api<BannerPublishData>(API+'?task='+taskId);setData(value);return value},[taskId])
+ const batch=data?.batch
+ const processing=!!batch&&['processing','applying'].includes(batch.status)
+ useEffect(()=>{if(!open||!processing)return;const timer=setInterval(()=>{void load().catch(e=>setError(e.message))},4000);return()=>clearInterval(timer)},[open,processing,load])
+ async function prepare(){
+  setBusy(true);setError('');setApproved(false)
+  try{
+   requestId.current??=crypto.randomUUID()
+   const result=await api<{batch:BannerBatch}>(API,{action:'prepare',taskId,id:requestId.current})
+   requestId.current=null;setData(d=>d?{...d,batch:result.batch}:d)
+  }catch(e){setError((e as Error).message);await load().catch(()=>{})}finally{setBusy(false)}
+ }
+ async function show(){
+  dialog.current?.showModal();setOpen(true);setBusy(true);setError('');setApproved(false)
+  try{const d=await load();if(d.canPrepare&&(!d.batch||['cancelled','failed'].includes(d.batch.status)))await prepare()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
+ }
+ async function decide(action:'apply'|'cancel'|'revert'){
+  if(!batch||busy||processing)return
+  setBusy(true);setError('')
+  try{const result=await api<{batch:BannerBatch}>(API,{action,id:batch.id,...(action==='apply'?{approved:true}:{})});setData(d=>d?{...d,batch:result.batch}:d);setApproved(false)}catch(e){setError((e as Error).message);await load().catch(()=>{})}finally{setBusy(false)}
+ }
+ function close(){if(busy)return;dialog.current?.close();setOpen(false)}
+ return <span onClick={e=>e.stopPropagation()} onPointerDown={e=>e.stopPropagation()}>
+  <button type="button" className={button+(compact?' !min-h-8 !px-2 !py-1 !text-xs':'')} onClick={()=>void show()} title="Vista previa y publicación de todos los banners"><Globe size={compact?14:16}/>{label}</button>
+  <dialog ref={dialog} onCancel={e=>{if(busy)e.preventDefault();else setOpen(false)}} onClose={()=>setOpen(false)} className="fixed inset-0 z-[100] m-auto max-h-[92dvh] w-[calc(100%_-_24px)] max-w-[960px] overflow-y-auto rounded-3xl border border-white bg-[#faf8ff] p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm">
+   <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-violet-100 bg-white/95 px-5 py-4 backdrop-blur-xl"><div><p className="text-xs font-semibold uppercase tracking-wide text-violet-600">JDH Outdoor · Página de inicio</p><h2 className="mt-1 text-xl font-semibold">{data?.quantity?`${data.quantity} banners para la web`:'Vista previa de banners'}</h2><p className="mt-1 text-sm text-slate-500">{data?.name}</p></div><button type="button" aria-label="Cerrar vista previa" className={button} disabled={busy} onClick={close}><X size={18}/></button></header>
+   <div className="space-y-5 p-5">
+    <p className="rounded-2xl bg-violet-100/60 p-3 text-sm text-violet-900">El orden lo define cada pieza en Diseño: Banner 1 → Inicio 1, Banner 2 → Inicio 2… El nombre del archivo no cambia su posición.</p>
+    {(busy||processing)&&<p role="status" className="flex items-center gap-2 text-sm text-violet-700"><LoaderCircle className="animate-spin" size={18}/>{batch?.status==='applying'?'Publicando el conjunto en WordPress…':'Preparando tus banners…'}</p>}
+    {error&&<p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+    {data?.reason&&<p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{data.reason}</p>}
+    {batch&&<p className={`flex items-center gap-2 rounded-xl p-3 text-sm ${batch.status==='applied'?'bg-emerald-50 text-emerald-800':'bg-white text-slate-600'}`}>{batch.status==='applied'&&<Check size={18}/>} {batch.reply||'Preparando la vista previa del conjunto.'}</p>}
+    {batch?.items.map(item=><article key={item.id} className="overflow-hidden rounded-2xl border border-violet-100 bg-white shadow-sm"><div className="flex items-center justify-between border-b border-violet-100 px-4 py-3"><h3 className="font-semibold">Banner {item.position}</h3><span className="text-xs text-violet-600">Posición {item.position} del carrusel</span></div><div className="grid gap-3 p-4 sm:grid-cols-[1fr_2fr]"><div><p className="mb-2 text-xs text-slate-500">Antes</p>{item.target?.image.url&&<img src={item.target.image.url} alt={`Antes: banner ${item.position}`} className="aspect-[3.84/1] w-full rounded-lg bg-slate-50 object-contain"/>}</div><div><p className="mb-2 text-xs font-semibold text-violet-700">{batch.status==='applied'?'Publicado':'Por publicar'}</p>{item.preview&&<img src={item.preview} alt={`Vista previa: banner ${item.position}`} className="aspect-[3.84/1] w-full rounded-lg bg-violet-50 object-contain"/>}</div></div></article>)}
+    {!!batch?.preserved_positions.length&&<p className="text-xs text-slate-500">Se conservan las otras posiciones del carrusel: {batch.preserved_positions.join(', ')}.</p>}
+    {batch?.status==='ready'&&<label className="flex items-start gap-3 rounded-2xl border border-violet-200 bg-white p-4 text-sm"><input type="checkbox" checked={approved} disabled={busy||!data?.canPrepare} onChange={e=>setApproved(e.target.checked)} className="mt-0.5 h-4 w-4 accent-violet-600"/><span>Revisé y apruebo estas {batch.items.length} imágenes y su orden para publicarlas en JDH.</span></label>}
+   </div>
+   <footer className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-violet-100 bg-white/95 p-4 backdrop-blur-xl">
+    {batch?.status==='ready'&&<><button type="button" className={button} disabled={busy||processing} onClick={()=>void decide('cancel')}>Cancelar</button><button type="button" className={button+' !bg-violet-600 !text-white'} disabled={!approved||busy||processing||!data?.canPrepare} onClick={()=>void decide('apply')}><Globe size={16}/>Publicar en la página web</button></>}
+    {batch?.status==='applied'&&<><button type="button" className={button} disabled={busy} onClick={()=>void decide('revert')}><Undo2 size={16}/>Restaurar anteriores</button><a className={button+' !bg-violet-600 !text-white'} href="https://jdhoutdoor.com" target="_blank" rel="noreferrer">Ver página web <ExternalLink size={16}/></a></>}
+    {!processing&&batch?.status!=='uncertain'&&<button type="button" className={button} disabled={busy||!data?.canPrepare} onClick={()=>void prepare()}>{batch?<RefreshCw size={16}/>:<Eye size={16}/>} {batch?'Actualizar vista previa':'Preparar vista previa'}</button>}
+    {batch?.status==='uncertain'&&<a className={button} href="https://jdhoutdoor.com" target="_blank" rel="noreferrer">Revisar web <ExternalLink size={16}/></a>}
+   </footer>
+  </dialog>
+ </span>
+}

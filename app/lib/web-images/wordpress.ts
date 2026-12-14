@@ -1,4 +1,5 @@
 import 'server-only'
+import {writeBannerSet} from './batch-write'
 import {createHash} from 'node:crypto'
 import {SITE,homeImages,replaceHomeImage,replaceProductImage,imageUrl,type ImageTarget,type ImageValue} from './model'
 const HOME=29164
@@ -57,4 +58,10 @@ export async function uploadImage(id:string,bytes:Uint8Array):Promise<ImageValue
  const url=imageUrl(m.source_url)
  if(!url||!Number.isInteger(m.id))throw new ImageError('JDH devolvió una imagen inválida.',502)
  return {id:m.id,url}
+}
+
+export async function setHomeImages(changes:{target:ImageTarget;value:ImageValue}[],revision:string){
+ if(!changes.length||changes.some(c=>c.target.kind!=='home'||c.target.id!==HOME))throw new ImageError('Solo portadas de Inicio de JDH.',403)
+ try{return await writeBannerSet(changes.map(c=>({slot:c.target.slot,value:c.value})),revision,()=>current(changes[0].target),tree=>wp(`wp/v2/pages/${HOME}`,'POST',{meta:{_elementor_data:JSON.stringify(tree)}}))}
+ catch(e){throw new ImageError(e instanceof Error?e.message:'No se pudo confirmar la publicación.',409)}
 }

@@ -65,3 +65,9 @@ export function orderedBannerTarget(list:ImageTarget[],position:number){
  const choices=list.filter(t=>t.kind==='home' && t.name===`Portada de Inicio ${position}`)
  return choices.length===1?choices[0]:null
 }
+
+// All replacements are composed in memory before a single WordPress page write.
+export function replaceHomeImages(tree:unknown,changes:{slot:string;value:ImageValue}[]){
+ if(!changes.length||new Set(changes.map(x=>x.slot)).size!==changes.length)throw Error('Posiciones de banners inválidas')
+ return changes.reduce((next,change)=>replaceHomeImage(next,change.slot,change.value),structuredClone(tree))
+}

@@ -1,6 +1,7 @@
 'use client'
 import {useEffect,useState} from 'react'
 import Link from 'next/link'
+import {BannerPublishButton} from './banner-publish'
 import {Plus,PanelsTopLeft,ExternalLink,Check} from 'lucide-react'
 import {bannerPublication,WEB_CATEGORY,type BannerConfig,type BannerCategory,type BannerPiece} from '@/lib/diseno/banner-model'
 const API='/api/diseno/banners'
@@ -19,12 +20,12 @@ export function BannerConfigFields({value,onChange}:{value:BannerConfig;onChange
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
  </div>
 }
-export function BannerPanel({taskId}:{taskId:string}){
+export function BannerPanel({taskId,canPublishWeb=false}:{taskId:string;canPublishWeb?:boolean}){
  const [pieces,setPieces]=useState<BannerPiece[]|null>(null),[config,setConfig]=useState<BannerConfig>({categoryId:WEB_CATEGORY,quantity:1}),[configure,setConfigure]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  useEffect(()=>{let alive=true;api<{pieces:BannerPiece[]}>(undefined,taskId).then(d=>{if(alive)setPieces(d.pieces)}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[taskId])
  async function setup(){setBusy(true);setError('');try{const d=await api<{pieces:BannerPiece[]}>({action:'configure',taskId,config});setPieces(d.pieces);setConfigure(false)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  return <section className="mb-5 rounded-3xl border border-violet-100 bg-white/90 p-5 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="inline-flex items-center gap-2 text-lg font-semibold"><PanelsTopLeft size={20} className="text-violet-600"/>Banners{pieces?.length?` · ${pieces.filter(p=>p.ready_at).length}/${pieces.length} listos`:''}</h2>{pieces?.some(p=>p.destination==='web')&&<Link href="/asistente-imagenes" className={button}>Ir al chat de imágenes <ExternalLink size={15}/></Link>}</div>
-  {pieces?.length? <><p className="mt-2 text-sm text-slate-500">{pieces[0].category} · Guarda el archivo de cada pieza y márcala Lista cuando termines. El chat usa estos enlaces y conserva su orden.</p><div className="mt-4 grid gap-3 md:grid-cols-2">{pieces.map(p=><PieceEditor key={p.id+':'+p.updated_at} piece={p} onSaved={setPieces}/>)}</div></>:pieces&&<div className="mt-3">{!configure?<button type="button" className={button} onClick={()=>setConfigure(true)}><Plus size={16}/>Organizar esta tarea como banners</button>:<div className="space-y-3"><BannerConfigFields value={config} onChange={setConfig}/><button className={button} type="button" disabled={busy} onClick={()=>void setup()}>Crear piezas numeradas</button></div>}</div>}
+  {pieces?.length? <><p className="mt-2 text-sm text-slate-500">{pieces[0].category} · Guarda el archivo de cada pieza y márcala Lista cuando termines. El chat usa estos enlaces y conserva su orden.</p>{canPublishWeb&&pieces[0].destination==='web'&&<div className="mt-4"><BannerPublishButton taskId={taskId} label="Vista previa y publicar en la web"/></div>}<div className="mt-4 grid gap-3 md:grid-cols-2">{pieces.map(p=><PieceEditor key={p.id+':'+p.updated_at} piece={p} onSaved={setPieces}/>)}</div></>:pieces&&<div className="mt-3">{!configure?<button type="button" className={button} onClick={()=>setConfigure(true)}><Plus size={16}/>Organizar esta tarea como banners</button>:<div className="space-y-3"><BannerConfigFields value={config} onChange={setConfig}/><button className={button} type="button" disabled={busy} onClick={()=>void setup()}>Crear piezas numeradas</button></div>}</div>}
   {error&&<p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
  </section>
 }

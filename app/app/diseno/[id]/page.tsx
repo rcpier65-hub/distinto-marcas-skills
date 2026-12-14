@@ -1,3 +1,5 @@
+import {imageAccess} from '@/lib/web-images/server'
+import {JDH_BRAND} from '@/lib/web-images/model'
 import {BannerPanel} from '@/components/diseno/banner-panel'
 import { ReviewLink } from '@/components/creative-review/link';
 import { DisenoBocetoButton } from '@/components/diseno/boceto-button'
@@ -137,7 +139,7 @@ export default async function DisenoDetailPage({ params }: PageProps) {
 
       {entregables.length > 0 && <EntregablesPanel tipo={tipoEntregable} iniciales={entregables} />}
 
-      <BannerPanel taskId={id}/>
+      <BannerPanel taskId={id} canPublishWeb={pub.marca_id===JDH_BRAND && !!await imageAccess()}/>
 
       <DisenoDetailForm
         publicacion={{

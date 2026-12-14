@@ -17,6 +17,7 @@
 import Link from 'next/link';
 import {BannerConfigFields} from '@/components/diseno/banner-panel'
 import {WEB_CATEGORY,type BannerConfig} from '@/lib/diseno/banner-model'
+import {BannerPublishButton} from '@/components/diseno/banner-publish'
 import { ReviewLink } from '@/components/creative-review/link';
 import { type SetStateAction, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { ArrowUp as IcoOrdenAsc, ArrowDown as IcoOrdenDesc, Palette as IcoPaleta, ImageIcon as IcoPost, GalleryHorizontalEnd as IcoCarrusel, CircleFadingPlus as IcoHistoria, Briefcase as IcoInterno, X as IcoX, CalendarDays as IcoCal, Video as IcoVideo, Sun as IcoHoy, Check as IcoCheck, ChevronDown as IcoChevron, Sparkles as IcoMagia, Loader2 as IcoCargando, Clock as IcoReloj, ChevronLeft as IcoAnt, ChevronRight as IcoSig, Plus as IcoMas, Link2 as IcoLink, Trash2 as IcoBorrar } from 'lucide-react'
@@ -702,7 +703,7 @@ function TablaVista({
                       Abrir
                     </button>
                   </div>
-                  <div className="mt-1 flex items-center gap-2"><DisenoBocetoButton href={entry.bocetoHref} /><ReviewLink id={entry.id} compact /><DisenoReunionButton id={entry.id} marcas={entry.marcasTags} /></div>
+                  <div className="mt-1 flex items-center gap-2"><DisenoBocetoButton href={entry.bocetoHref} /><ReviewLink id={entry.id} compact /><DisenoReunionButton id={entry.id} marcas={entry.marcasTags} /></div>{entry.canPublishWeb && entry.subEstado==='listo' && entry.entregables?.total===entry.entregables?.listos && <div className="mt-2"><BannerPublishButton taskId={entry.id} compact /></div>}
                 </Td>
                 <Td>
                   {entry.fechaEntrega ? (
@@ -1226,7 +1227,7 @@ function KanbanCard({ entry, onClick, onDragStart, onArchive, estaMarcadaHoy, on
           </div>
         )
       )}
-      <div className="flex items-center gap-2"><DisenoBocetoButton href={entry.bocetoHref} /><ReviewLink id={entry.id} compact /><DisenoReunionButton id={entry.id} marcas={entry.marcasTags} /></div>
+      <div className="flex items-center gap-2"><DisenoBocetoButton href={entry.bocetoHref} /><ReviewLink id={entry.id} compact /><DisenoReunionButton id={entry.id} marcas={entry.marcasTags} /></div>{entry.canPublishWeb && entry.subEstado==='listo' && entry.entregables?.total===entry.entregables?.listos && <div className="mt-2"><BannerPublishButton taskId={entry.id} compact /></div>}
     </div>
   )
 }

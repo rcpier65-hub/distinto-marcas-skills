@@ -33,9 +33,10 @@ export async function imageActor(req?:Request){
 }
 export type ImageActor=Awaited<ReturnType<typeof imageActor>>
 let cached:{at:number;targets:ImageTarget[]}|null=null
+export function invalidateTargets(){cached=null}
 export async function targets(refresh=false){if(!refresh&&cached&&Date.now()-cached.at<60000)return cached.targets;const list=await catalog();cached={at:Date.now(),targets:list};return list}
 export async function history(a:ImageActor){
- const {rows}=await strategyDB().query(`select r.*,coalesce(trim(m.nombre),'Equipo') author from web_image_requests r left join team_members m on m.auth_user_id=r.user_id where r.brand_id=$1 and ($2::boolean or r.user_id=$3) order by r.created_at desc limit 60`,[JDH_BRAND,a.owner,a.user.id])
+ const {rows}=await strategyDB().query(`select r.*,coalesce(trim(m.nombre),'Equipo') author from web_image_requests r left join team_members m on m.auth_user_id=r.user_id where r.batch_id is null and r.brand_id=$1 and ($2::boolean or r.user_id=$3) order by r.created_at desc limit 60`,[JDH_BRAND,a.owner,a.user.id])
  return Promise.all(rows.map(async r=>{
   let preview:string|null=null
   if(r.asset_path){const s=await a.service.storage.from(BUCKET).createSignedUrl(r.asset_path,600);preview=s.data?.signedUrl??null}
@@ -59,7 +60,7 @@ export async function folderFiles(id:string){
  if(!r.ok)throw new ImageError('No se pudieron leer las fotos de la carpeta.')
  const d=await r.json();return {files:d.files as {id:string;name:string}[],more:!!d.nextPageToken}
 }
-async function sourceFile(prompt:string,chosen?:string){
+export async function sourceFile(prompt:string,chosen?:string){
  const link=driveLink(prompt);if(!link)return null
  let id=link.id,name='Foto de Drive',r:Response
  if(await privateDriveEnabled()){
@@ -142,6 +143,7 @@ export async function decide(a:ImageActor,id:string,action:'apply'|'revert'|'can
   if(!locked)throw new ImageError('Hay otro cambio de imagen en curso. Espera un momento.',409)
   const {rows}=await db.query('select * from web_image_requests where id=$1 and brand_id=$2',[id,JDH_BRAND]),r=rows[0]
   if(!r||(!a.owner&&r.user_id!==a.user.id))throw new ImageError('Solicitud no encontrada.',404)
+  if(r.batch_id)throw new ImageError('Publica o restaura esta tarea completa desde su vista previa de banners.',409)
   if(action==='cancel'){
    if(r.status!=='ready')throw new ImageError('Esta solicitud ya se procesó.',409)
    await db.query(`update web_image_requests set status='cancelled',updated_at=now() where id=$1`,[id]);return
@@ -149,10 +151,8 @@ export async function decide(a:ImageActor,id:string,action:'apply'|'revert'|'can
   if(action==='apply'&&r.status==='applied'||action==='revert'&&r.status==='reverted')return
   if(action==='apply'&&r.status!=='ready'||action==='revert'&&r.status!=='applied')throw new ImageError('La solicitud no está lista para esta acción. Los cambios sin confirmar requieren revisión de Pedro.',409)
   if(!r.target||!r.asset_path)throw new ImageError('Solicitud incompleta.',409)
-  if(action==='apply'&&r.design_piece_id){
-   const piece=await imageBanner(JDH_BRAND,r.design_piece_id)
-   if(piece.updated_at!==r.design_snapshot?.version)throw new ImageError('El banner cambió en Diseño. Prepara otra vista previa con su versión actual.',409)
-  }else if(action==='apply'&&r.design_snapshot)throw new ImageError('La tarea asociada ya no existe. No se publicará una versión sin tarea.',409)
+  if(action==='apply'&&r.design_piece_id)throw new ImageError('Revisa y aprueba todos los banners de la tarea desde su vista previa conjunta.',409)
+  if(action==='apply'&&r.design_snapshot)throw new ImageError('Revisa y aprueba la tarea desde su vista previa conjunta.',409)
   const target=r.target as ImageTarget,old=await current(target),expected=action==='apply'?target.revision:r.after_revision
   if(old.revision!==expected)throw new ImageError('La web cambió desde esta solicitud. Prepara otra vista previa para conservar esos cambios.',409)
   await db.query(`update web_image_requests set status='applying',updated_at=now() where id=$1`,[id])
