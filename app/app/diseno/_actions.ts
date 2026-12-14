@@ -9,6 +9,8 @@
 
 'use server'
 
+import {validateBannerConfig,configureBanners} from '@/lib/diseno/banners'
+import type {BannerConfig} from '@/lib/diseno/banner-model'
 import { revalidatePath } from 'next/cache'
 import { requireUser } from '@/lib/auth/get-user'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -330,7 +332,8 @@ export async function crearDisenoTask(args: {
   marcasExtras?: string[]
   /* Tipo de diseño (Pedro 30-sep-2026): Post / Carrusel / Historia se
      publican (van al calendario con su tipo); Interno no se publica. */
-  tipoDiseno?: 'post' | 'carrusel' | 'historia' | 'interno'
+  tipoDiseno?: 'post' | 'carrusel' | 'historia' | 'interno' | 'banner'
+  banner?: BannerConfig
   plataformas?: string[]
   // Modo "para publicar"
   esParaPublicar: boolean
@@ -382,6 +385,12 @@ export async function crearDisenoTask(args: {
     }
   }
 
+  if (args.tipoDiseno === 'banner') {
+    if (!args.banner || !args.marcaSlug || args.marcaSlug === 'interno' || args.esParaPublicar) return {ok:false,error:'El banner requiere marca, categoría y cantidad; no se programa como post.'}
+    try { await validateBannerConfig(await actor(), marca.id, args.banner) }
+    catch(e) { return {ok:false,error:e instanceof Error?e.message:'Revisa la configuración del banner'} }
+  }
+
   if (args.tieneBoceto) {
     try { await permitirBoceto(await actor(), targetSlug || "") }
     catch (e) { return { ok: false, error: e instanceof Error ? e.message : "No se pudo autorizar el boceto" } }
@@ -415,7 +424,7 @@ export async function crearDisenoTask(args: {
       ? (args.plataformas ?? []).filter((p) => ['Instagram', 'Facebook', 'Tiktok', 'Youtube'].includes(p))
       : [],
     tipo_contenido: args.tipoDiseno
-      ? [({ post: 'POST', carrusel: 'CARRUSEL', historia: 'HISTORIA', interno: 'INTERNO' } as const)[args.tipoDiseno]]
+      ? [({ post: 'POST', carrusel: 'CARRUSEL', historia: 'HISTORIA', interno: 'INTERNO', banner:'BANNER' } as const)[args.tipoDiseno]]
       : [],
     objetivos: [],
     copy_listo: false,
@@ -471,6 +480,11 @@ export async function crearDisenoTask(args: {
   if (error || !data) {
     console.error('[crearDisenoTask] error:', error)
     return { ok: false, error: error?.message ?? 'No se pudo guardar la tarea. Vuelve a intentar.' }
+  }
+
+  if (args.tipoDiseno === 'banner' && args.banner) {
+    try { await configureBanners(await actor(), data.id, args.banner) }
+    catch(e) { return {ok:false,error:`La tarea se guardó, pero faltan sus banners. Reintenta para completar la misma tarea: ${e instanceof Error?e.message:'error'}`} }
   }
 
   if (presentacionActor) {

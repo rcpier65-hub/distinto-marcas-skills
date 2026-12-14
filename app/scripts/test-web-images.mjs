@@ -25,3 +25,17 @@ console.log('PASS: image-only patch, gallery preservation, mutation isolation, d
 assert.equal(supportedImage(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')),false)
 assert.equal(supportedImage(Buffer.from('<html>access denied</html>')),false)
 assert.equal(supportedImage(new Uint8Array([137,80,78,71,13,10,26,10])),true)
+
+const {orderedBannerTarget}=await import('../lib/web-images/model.ts')
+const {bannerConfigSchema,bannerCommand,bannerPublication}=await import('../lib/diseno/banner-model.ts')
+const targets=[{key:'home1',kind:'home',name:'Portada de Inicio 1'},{key:'home2',kind:'home',name:'Portada de Inicio 2'},{key:'other',kind:'product',name:'Portada de Inicio 3'}]
+assert.equal(orderedBannerTarget(targets,2)?.key,'home2')
+assert.equal(orderedBannerTarget(targets,3),null)
+assert.equal(orderedBannerTarget([...targets,targets[0]],1),null)
+assert.equal(bannerConfigSchema.safeParse({categoryId:crypto.randomUUID(),quantity:0}).success,false)
+assert.equal(bannerConfigSchema.safeParse({categoryId:crypto.randomUUID(),quantity:21}).success,false)
+assert.equal(bannerCommand.safeParse({action:'piece',id:crypto.randomUUID(),url:'x',ready:true,version:'x',position:2}).success,false)
+assert.equal(bannerPublication({publication_status:'applied',published_version:'before',updated_at:'after'}),'Versión anterior publicada')
+assert.equal(bannerPublication({publication_status:'applied',published_version:'same',updated_at:'same'}),'Publicado en web')
+assert.equal(bannerPublication({publication_status:'reverted'}),'Restaurado en web')
+console.log('PASS banner ordering, ambiguous/missing position, quantity bounds, immutable position and versioned publication state')

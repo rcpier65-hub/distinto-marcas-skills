@@ -1,12 +1,14 @@
 import 'server-only'
 import sharp from 'sharp'
+import {imageBanner} from '@/lib/diseno/banners'
+import {StrategyError} from '@/lib/estrategia/access'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {getUser} from '@/lib/auth/get-user'
 import {createServiceClient} from '@/lib/supabase/service'
 import {strategyDB,transaction} from '@/lib/estrategia/db'
 import {isWebAssistantOwner} from '@/lib/web-assistant/access'
 import {getValidAccessToken} from '@/lib/integrations/google-calendar'
-import {JDH_BRAND,driveLink,intentSchema,supportedImage,type ImageTarget,type ImageRequest,type ImageValue} from './model'
+import {JDH_BRAND,driveLink,intentSchema,supportedImage,orderedBannerTarget,type ImageTarget,type ImageRequest,type ImageValue} from './model'
 import {ImageError,catalog,current,setImage,uploadImage} from './wordpress'
 const BUCKET='web-image-changes'
 export async function imageAccess(){
@@ -38,7 +40,7 @@ export async function history(a:ImageActor){
   let preview:string|null=null
   if(r.asset_path){const s=await a.service.storage.from(BUCKET).createSignedUrl(r.asset_path,600);preview=s.data?.signedUrl??null}
   const stalled=['processing','applying'].includes(r.status)&&Date.now()-Date.parse(r.updated_at)>180000
-  return {id:r.id,prompt:r.prompt,reply:r.reply,status:stalled?'uncertain':r.status,target:r.target,preview,created_at:r.created_at,author:r.author,source_name:r.source_name,new_media:r.new_media} as ImageRequest
+  return {id:r.id,prompt:r.prompt,reply:r.reply,status:stalled?'uncertain':r.status,target:r.target,preview,created_at:r.created_at,author:r.author,source_name:r.source_name,new_media:r.new_media,design_snapshot:r.design_snapshot} as ImageRequest
  }))
 }
 async function driveGet(id:string,fields:string,token:string){
@@ -101,31 +103,37 @@ async function intent(prompt:string,list:ImageTarget[],selected?:string){
  if(d.data.targetKey&&!list.some(t=>t.key===d.data.targetKey))throw new ImageError('La imagen sugerida no pertenece a JDH.',403)
  return d.data
 }
-export async function chat(a:ImageActor,id:string,prompt:string,selected?:string,file?:string){
+export async function chat(a:ImageActor,id:string,prompt:string,selected?:string,file?:string,designPiece?:string){
  let fresh=false
  await transaction(async db=>{
   await db.query('select pg_advisory_xact_lock(hashtext($1))',[`image-chat:${a.user.id}`])
-  const existing=await db.query('select user_id,prompt from web_image_requests where id=$1',[id])
-  if(existing.rows.length){if(existing.rows[0].user_id!==a.user.id||existing.rows[0].prompt!==prompt)throw new ImageError('Solicitud inválida.',409);return}
+  const existing=await db.query('select user_id,prompt,design_piece_id from web_image_requests where id=$1',[id])
+  if(existing.rows.length){if(existing.rows[0].user_id!==a.user.id||existing.rows[0].prompt!==prompt||existing.rows[0].design_piece_id!==(designPiece??null))throw new ImageError('Solicitud inválida.',409);return}
   const recent=await db.query(`select count(*) from web_image_requests where user_id=$1 and created_at>now()-interval '1 hour'`,[a.user.id])
   if(Number(recent.rows[0].count)>=20)throw new ImageError('Alcanzaste 20 solicitudes por hora. Intenta más tarde.',429)
   await db.query(`insert into web_image_requests(id,brand_id,user_id,prompt,status) values($1,$2,$3,$4,'processing')`,[id,JDH_BRAND,a.user.id,prompt]);fresh=true
  })
  if(!fresh)return
  try{
-  const list=await targets(),answer=await intent(prompt,list,selected)
+  const list=await targets()
+  const piece=designPiece?await imageBanner(JDH_BRAND,designPiece):null
+  const sourcePrompt=piece?.drive_url??prompt
+  if(piece&&driveLink(prompt)&&driveLink(prompt)?.id!==driveLink(sourcePrompt)?.id)throw new ImageError('Actualiza el enlace del banner en Diseño para usar otra foto. El chat utiliza el archivo guardado en esa tarea.')
+  const mapped=piece?orderedBannerTarget(list,piece.position):null
+  if(piece&&!mapped)throw new ImageError(`No hay una única portada de Inicio ${piece.position} en JDH. Pedro debe revisar esa posición; no se cambiará otra imagen por su cuenta.`,409)
+  const answer=piece?{allowed:true,targetKey:mapped!.key,reply:'Banner de Diseño seleccionado.'}:await intent(prompt,list,selected)
   const t=answer.allowed?list.find(x=>x.key===answer.targetKey):null
-  if(!t||!driveLink(prompt)){
+  if(!t||!driveLink(sourcePrompt)){
    await strategyDB().query(`update web_image_requests set status='reply',reply=$2,updated_at=now() where id=$1`,[id,!answer.allowed?'Este chat solo cambia portadas y fotos de JDH. Para otros cambios, solicita ayuda a Pedro.':answer.reply+(t?' Pega el enlace de Drive de la nueva imagen.':'')]);return
   }
   if(selected&&t.key!==selected)throw new ImageError('La solicitud apunta a otra imagen. Selecciona el destino correcto.')
-  const source=await sourceFile(prompt,file);if(!source)throw new ImageError('Falta el enlace de Drive.')
+  const source=await sourceFile(sourcePrompt,piece?undefined:file);if(!source)throw new ImageError('Falta el enlace de Drive.')
   const old=await current(t);t.revision=old.revision;t.image=old.image
   const path=`${JDH_BRAND}/${a.user.id}/${id}.webp`
   const uploaded=await a.service.storage.from(BUCKET).upload(path,source.bytes,{contentType:'image/webp',upsert:false})
   if(uploaded.error)throw new ImageError('No se pudo guardar la vista previa.',503)
-  await strategyDB().query(`update web_image_requests set status='ready',reply=$2,target=$3,before_value=$4,asset_path=$5,source_name=$6,updated_at=now() where id=$1`,[id,`Preparé el cambio de ${t.name}. Revisa la foto y pulsa «Publicar imagen» para colocarla en la web.`,JSON.stringify(t),JSON.stringify(old.image),path,source.name])
- }catch(e){await strategyDB().query(`update web_image_requests set status='failed',reply=$2,updated_at=now() where id=$1 and status='processing'`,[id,e instanceof ImageError?e.message:'No se pudo preparar el cambio. Intenta nuevamente.'])}
+  await strategyDB().query(`update web_image_requests set status='ready',reply=$2,target=$3,before_value=$4,asset_path=$5,source_name=$6,design_piece_id=$7,design_snapshot=$8,updated_at=now() where id=$1`,[id,`Preparé el cambio de ${t.name}. Revisa la foto y pulsa «Publicar imagen» para colocarla en la web.`,JSON.stringify(t),JSON.stringify(old.image),path,source.name,piece?.id??null,piece?JSON.stringify({taskId:piece.task_id,taskName:piece.task_name,position:piece.position,version:piece.updated_at}):null])
+ }catch(e){await strategyDB().query(`update web_image_requests set status='failed',reply=$2,updated_at=now() where id=$1 and status='processing'`,[id,e instanceof ImageError||e instanceof StrategyError?e.message:'No se pudo preparar el cambio. Intenta nuevamente.'])}
 }
 export async function decide(a:ImageActor,id:string,action:'apply'|'revert'|'cancel'){
  const db=await strategyDB().connect();let locked=false
@@ -141,6 +149,10 @@ export async function decide(a:ImageActor,id:string,action:'apply'|'revert'|'can
   if(action==='apply'&&r.status==='applied'||action==='revert'&&r.status==='reverted')return
   if(action==='apply'&&r.status!=='ready'||action==='revert'&&r.status!=='applied')throw new ImageError('La solicitud no está lista para esta acción. Los cambios sin confirmar requieren revisión de Pedro.',409)
   if(!r.target||!r.asset_path)throw new ImageError('Solicitud incompleta.',409)
+  if(action==='apply'&&r.design_piece_id){
+   const piece=await imageBanner(JDH_BRAND,r.design_piece_id)
+   if(piece.updated_at!==r.design_snapshot?.version)throw new ImageError('El banner cambió en Diseño. Prepara otra vista previa con su versión actual.',409)
+  }else if(action==='apply'&&r.design_snapshot)throw new ImageError('La tarea asociada ya no existe. No se publicará una versión sin tarea.',409)
   const target=r.target as ImageTarget,old=await current(target),expected=action==='apply'?target.revision:r.after_revision
   if(old.revision!==expected)throw new ImageError('La web cambió desde esta solicitud. Prepara otra vista previa para conservar esos cambios.',409)
   await db.query(`update web_image_requests set status='applying',updated_at=now() where id=$1`,[id])
@@ -157,4 +169,4 @@ export async function decide(a:ImageActor,id:string,action:'apply'|'revert'|'can
   }catch(e){await db.query(`update web_image_requests set status='uncertain',reply=$2,updated_at=now() where id=$1`,[id,'No se pudo confirmar el cambio en JDH. No se repetirá automáticamente. Pedro puede revisar el historial y la web.']);throw e}
  }finally{if(locked)await db.query('select pg_advisory_unlock(hashtext($1))',[`web-image-site:${JDH_BRAND}`]);db.release()}
 }
-export function failure(e:unknown){return Response.json({error:e instanceof ImageError?e.message:'No se pudo completar la solicitud. Intenta nuevamente.'},{status:e instanceof ImageError?e.status:503,headers:{'Cache-Control':'no-store'}})}
+export function failure(e:unknown){return Response.json({error:e instanceof ImageError||e instanceof StrategyError?e.message:'No se pudo completar la solicitud. Intenta nuevamente.'},{status:e instanceof ImageError||e instanceof StrategyError?e.status:503,headers:{'Cache-Control':'no-store'}})}

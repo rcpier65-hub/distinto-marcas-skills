@@ -15,6 +15,8 @@
  */
 
 import Link from 'next/link';
+import {BannerConfigFields} from '@/components/diseno/banner-panel'
+import {WEB_CATEGORY,type BannerConfig} from '@/lib/diseno/banner-model'
 import { ReviewLink } from '@/components/creative-review/link';
 import { type SetStateAction, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { Palette as IcoPaleta, ImageIcon as IcoPost, GalleryHorizontalEnd as IcoCarrusel, CircleFadingPlus as IcoHistoria, Briefcase as IcoInterno, X as IcoX, CalendarDays as IcoCal, Video as IcoVideo, Sun as IcoHoy, Check as IcoCheck, ChevronDown as IcoChevron, Sparkles as IcoMagia, Loader2 as IcoCargando, Clock as IcoReloj, ChevronLeft as IcoAnt, ChevronRight as IcoSig, Plus as IcoMas, Link2 as IcoLink, Trash2 as IcoBorrar } from 'lucide-react'
@@ -1221,7 +1223,7 @@ function NuevaTareaModal({
   /* Tipo de diseño: Post / Carrusel / Historia se PUBLICAN (van al
      calendario con su tipo y no se reprograman); Interno no se publica. */
   const [tipo, setTipo] = useState<TipoDiseno | null>(null)
-  const esParaPublicar = tipo !== null && tipo !== 'interno'
+  const esParaPublicar = tipo !== null && tipo !== 'interno' && tipo !== 'banner'
   const [redes, setRedes] = useState<string[]>(['Instagram', 'Facebook'])
   const [verMasMarcas, setVerMasMarcas] = useState(false)
   /* ENTREGABLES (Post / Carrusel / Historia): días elegidos en el calendario
@@ -1229,6 +1231,7 @@ function NuevaTareaModal({
   const [entregables, setEntregables] = useState<ItemEntregable[]>([])
   /* Carrusel: cuántos slides lleva (Pedro 02-oct-2026). */
   const [nSlides, setNSlides] = useState(5)
+  const [banner,setBanner]=useState<BannerConfig>({categoryId:WEB_CATEGORY,quantity:1})
   /* Reunión de ENTREGA (Pedro 30-sep-2026): se escribe en una frase como en el
      calendario ("el viernes 2 de octubre a las 11am") y se agenda al crear. */
   const [reunionTexto, setReunionTexto] = useState('')
@@ -1294,7 +1297,7 @@ function NuevaTareaModal({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (submitEnCurso.current) return
-    if (!tipo) { toast.error('Elige el tipo: Post, Carrusel, Historia o Interno'); return }
+    if (!tipo) { toast.error('Elige el tipo: Post, Carrusel, Historia, Banner o Interno'); return }
     if (!nombre.trim()) { toast.error('Falta nombre'); return }
     /* Una tarea Interno no va a la grilla. Si el nombre dice que es una
        pieza para publicar, avisar antes de guardarla así (pasó con dos
@@ -1307,6 +1310,7 @@ function NuevaTareaModal({
     if (esParaPublicar && redes.length === 0) { toast.error('Elige al menos una red'); return }
     if (esParaPublicar && !marcaSlug) { toast.error('Selecciona la marca'); return }
     if (esParaPublicar && entregables.length === 0) { toast.error('Elige en el calendario los días que vas a diseñar'); return }
+    if (tipo === 'banner' && (!marcaSlug || marcaSlug === 'interno' || !Number.isInteger(banner.quantity) || banner.quantity < 1 || banner.quantity > 20)) { toast.error('Selecciona una marca y entre 1 y 20 banners'); return }
     if (tipo === 'interno' && !fechaEntrega) { toast.error('Falta la fecha de entrega de diseño'); return }
     if (agregarReunion && !reunionFecha) { toast.error('Falta la fecha de la reunión de entrega'); return }
     if (agregarReunion && !reunionHora) { toast.error('Falta la hora de la reunión de entrega'); return }
@@ -1340,6 +1344,7 @@ function NuevaTareaModal({
         marcaSlug: marcaSlug || undefined,
         marcasExtras: Array.from(marcasExtras),
         tipoDiseno: tipo,
+        banner: tipo === 'banner' ? banner : undefined,
         plataformas: esParaPublicar ? redes : [],
         esParaPublicar,
         /* La tarea madre NO va al calendario: van sus entregables (una
@@ -1418,6 +1423,7 @@ function NuevaTareaModal({
       // El action revalida el tablero. Una navegación completa evita que su
       // refresco vuelva a abrir ?nuevo=1 y descarte la salida al lienzo.
       if (r.data?.bocetoHref) window.location.assign(r.data.bocetoHref)
+      else if(tipo === 'banner') window.location.assign(`/diseno/${r.data!.id}`)
     } catch {
       toast.error('No pudimos confirmar el guardado. Reintenta: se recuperará la misma tarea sin duplicarla.')
     } finally {
@@ -1486,7 +1492,7 @@ function NuevaTareaModal({
 
           {/* 1 · Tipo */}
           <Seccion titulo="Tipo de diseño">
-            <div role="radiogroup" aria-label="Tipo de diseño" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+            <div role="radiogroup" aria-label="Tipo de diseño" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 8 }}>
               {TIPOS_DISENO.map((t) => {
                 const activo = tipo === t.id
                 return (
@@ -1508,12 +1514,14 @@ function NuevaTareaModal({
                       <t.Icon size={18} strokeWidth={2.2} />
                     </span>
                     <span style={{ fontSize: 13, fontWeight: 700, color: activo ? t.color : '#0f172a' }}>{t.label}</span>
-                    <span style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 500 }}>{t.id === 'interno' ? 'No se publica' : 'Se publica'}</span>
+                    <span style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 500 }}>{t.id === 'banner' ? 'Web / portadas' : t.id === 'interno' ? 'No se publica' : 'Se publica'}</span>
                   </button>
                 )
               })}
             </div>
           </Seccion>
+
+          {tipo === 'banner' && <BannerConfigFields value={banner} onChange={setBanner}/>}
 
           <Seccion titulo="¿Este diseño tiene boceto?">
             <div className="flex gap-2" role="group" aria-label="¿Este diseño tiene boceto?">
@@ -1529,7 +1537,7 @@ function NuevaTareaModal({
           <Seccion titulo="Detalle">
             <Campo label="Nombre de la tarea" requerido>
               <input value={nombre} onChange={(e) => setNombre(e.target.value)}
-                placeholder={tipo === 'historia' ? 'Ej. Historia promo fin de mes' : tipo === 'carrusel' ? 'Ej. Carrusel 5 beneficios' : tipo === 'interno' ? 'Ej. Presentación para cliente nuevo' : 'Ej. Post lanzamiento producto'}
+                placeholder={tipo === 'banner' ? 'Ej. Banners campaña de verano' : tipo === 'historia' ? 'Ej. Historia promo fin de mes' : tipo === 'carrusel' ? 'Ej. Carrusel 5 beneficios' : tipo === 'interno' ? 'Ej. Presentación para cliente nuevo' : 'Ej. Post lanzamiento producto'}
                 autoFocus style={campo} />
             </Campo>
             <Campo label="Descripción / brief">
@@ -1537,7 +1545,7 @@ function NuevaTareaModal({
                 placeholder="¿Qué hay que diseñar? Textos, referencias, medidas…" rows={3}
                 style={{ ...campo, height: 'auto', minHeight: 76, padding: '10px 12px', resize: 'vertical', lineHeight: 1.45 }} />
             </Campo>
-            <Campo label={esParaPublicar || tieneBoceto ? 'Marca' : 'Marca (opcional)'} requerido={esParaPublicar || tieneBoceto}>
+            <Campo label={esParaPublicar || tieneBoceto || tipo === 'banner' ? 'Marca' : 'Marca (opcional)'} requerido={esParaPublicar || tieneBoceto || tipo === 'banner'}>
               <MarcaSelect marcas={marcas} value={marcaSlug} onChange={setMarcaSlug} />
             </Campo>
             {marcaSlug && marcaSlug !== 'interno' && marcas.length > 1 && (
@@ -1706,7 +1714,7 @@ function TipoDisenoChip({ tipos }: { tipos: string[] | null | undefined }) {
   const t = TIPOS_DISENO.find((x) => (x.id === 'historia' ? /historia|stor/.test(v) : x.id === 'post' ? v === 'post' : v.includes(x.id)))
   if (!t) return null
   return (
-    <span title={t.id === 'interno' ? 'Interno · no se publica' : `${t.label} · se publica`}
+    <span title={t.id === 'banner' ? 'Banner · web o portada' : t.id === 'interno' ? 'Interno · no se publica' : `${t.label} · se publica`}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 3, height: 17, padding: '0 6px', borderRadius: 999, flexShrink: 0,
         fontSize: 9.5, fontWeight: 700, color: t.color, background: `${t.color}14`, border: `1px solid ${t.color}33` }}>
       <t.Icon size={10} strokeWidth={2.4} />{t.label}
@@ -1840,11 +1848,12 @@ function SelectorEntregables({ marcaSlug, marcaNombre, tipoLabel, color, items, 
 }
 
 /* ===== Piezas del modal de nueva tarea de diseño ===== */
-type TipoDiseno = 'post' | 'carrusel' | 'historia' | 'interno'
+type TipoDiseno = 'post' | 'carrusel' | 'historia' | 'interno' | 'banner'
 const TIPOS_DISENO: { id: TipoDiseno; label: string; valor: string; color: string; Icon: typeof IcoPost; ayuda: string }[] = [
   { id: 'post', label: 'Post', valor: 'POST', color: '#0284c7', Icon: IcoPost, ayuda: 'Se publica: va al calendario de publicaciones como Post.' },
   { id: 'carrusel', label: 'Carrusel', valor: 'CARRUSEL', color: '#0d9488', Icon: IcoCarrusel, ayuda: 'Se publica: va al calendario de publicaciones como Carrusel.' },
   { id: 'historia', label: 'Historia', valor: 'HISTORIA', color: '#db2777', Icon: IcoHistoria, ayuda: 'Se publica: va al calendario de publicaciones como Historia.' },
+  { id:'banner',label:'Banner',valor:'BANNER',color:'#7c3aed',Icon:IcoPost,ayuda:'Piezas numeradas para web, portadas y otras categorías. Se vinculan a su marca.' },
   { id: 'interno', label: 'Interno', valor: 'INTERNO', color: '#64748b', Icon: IcoInterno, ayuda: 'No se publica: queda solo como tarea de trabajo.' },
 ]
 const REDES_DISENO = [

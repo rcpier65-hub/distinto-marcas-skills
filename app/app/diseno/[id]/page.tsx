@@ -1,3 +1,4 @@
+import {BannerPanel} from '@/components/diseno/banner-panel'
 import { ReviewLink } from '@/components/creative-review/link';
 import { DisenoBocetoButton } from '@/components/diseno/boceto-button'
 import { bocetosDeDisenos } from '@/lib/diseno/boceto'
@@ -135,6 +136,8 @@ export default async function DisenoDetailPage({ params }: PageProps) {
       </div>}
 
       {entregables.length > 0 && <EntregablesPanel tipo={tipoEntregable} iniciales={entregables} />}
+
+      <BannerPanel taskId={id}/>
 
       <DisenoDetailForm
         publicacion={{

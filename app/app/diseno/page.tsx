@@ -132,6 +132,10 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
       const batch = ids.slice(start, start + 100)
       const ents = await readPublicationPages((from, to) => service.from('diseno_entregables')
         .select('id, tarea_id, listo_at').in('tarea_id', batch).order('id').range(from, to))
+      const {data: bannerPieces} = await service.from('diseno_banner_pieces').select('task_id,ready_at').in('task_id',batch)
+      for (const b of bannerPieces ?? []) {
+        const c=entregablesPorTarea.get(b.task_id)??{total:0,listos:0};c.total++;if(b.ready_at)c.listos++;entregablesPorTarea.set(b.task_id,c)
+      }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       for (const e of (ents ?? []) as any[]) {
         const c = entregablesPorTarea.get(e.tarea_id) ?? { total: 0, listos: 0 }

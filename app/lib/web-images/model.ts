@@ -3,9 +3,9 @@ export const JDH_BRAND = '25f7d1e5-edfd-4e8b-98de-c248b0466b7e'
 export const SITE = 'https://jdhoutdoor.com'
 export type ImageValue = {id:number;url:string}
 export type ImageTarget = {key:string;kind:'home'|'product'|'category';id:number;slot:string;name:string;image:ImageValue;link:string;revision:string}
-export type ImageRequest = {id:string;prompt:string;reply:string;status:string;target:ImageTarget|null;preview?:string|null;created_at:string;author:string;source_name:string|null;new_media:ImageValue|null}
+export type ImageRequest = {id:string;prompt:string;reply:string;status:string;target:ImageTarget|null;preview?:string|null;created_at:string;author:string;source_name:string|null;new_media:ImageValue|null;design_snapshot?:{taskId:string;taskName:string;position:number;version:string}|null}
 export const requestSchema=z.discriminatedUnion('action',[
- z.object({action:z.literal('chat'),id:z.string().uuid(),prompt:z.string().trim().min(1).max(3000),target:z.string().max(200).optional(),file:z.string().regex(/^[\w-]{10,150}$/).optional()}).strict(),
+ z.object({action:z.literal('chat'),id:z.string().uuid(),prompt:z.string().trim().min(1).max(3000),target:z.string().max(200).optional(),file:z.string().regex(/^[\w-]{10,150}$/).optional(),designPiece:z.string().uuid().optional()}).strict(),
  z.object({action:z.enum(['apply','revert','cancel']),id:z.string().uuid()}).strict(),
 ])
 export const intentSchema=z.object({reply:z.string().max(2000),targetKey:z.string().max(200).nullable(),allowed:z.boolean()}).strict()
@@ -59,4 +59,9 @@ export function replaceProductImage(ids:number[],index:number,newId:number){
 export function supportedImage(bytes:Uint8Array){
  const starts=(seq:number[],offset=0)=>seq.every((v,i)=>bytes[offset+i]===v)
  return starts([0xff,0xd8,0xff])||starts([137,80,78,71,13,10,26,10])||(starts([82,73,70,70])&&starts([87,69,66,80],8))
+}
+
+export function orderedBannerTarget(list:ImageTarget[],position:number){
+ const choices=list.filter(t=>t.kind==='home' && t.name===`Portada de Inicio ${position}`)
+ return choices.length===1?choices[0]:null
 }
