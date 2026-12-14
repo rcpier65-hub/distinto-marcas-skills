@@ -59,3 +59,36 @@ Servicio IA: `web-images/agent.env` con su secreto y `CLAUDE_CODE_OAUTH_TOKEN`.
 No reiniciar, modificar ni dar acceso al agente general de Retoz.
 
 Prueba pura: `node --experimental-strip-types scripts/test-web-images.mjs`.
+
+## Publicación y verificación
+
+Producción Hostinger publicada el 14-dic-2026: `/api/version = ea662b7b`.
+Se revalidó `4931d759` antes del reemplazo y se conservó además el cambio de
+Diseño de `0186ddb4` de otro chat. Rama `codex/ailyn-imagenes-jdh`.
+La compilación se ejecutó localmente con la configuración pública del VPS; no
+cambiaron dependencias ni archivos públicos. Imagen probada primero en un
+contenedor privado, sin rutas Traefik. Fuente exacta archivada en
+`/docker/distinto-agencia/releases/ea662b7b`; imagen de retorno
+`distinto-agencia:before-images-4931d759`. Solo se recreó el servicio `app`;
+los otros agentes y servicios permanecieron intactos.
+
+- Build Next.js/TypeScript y pruebas puras aprobados.
+- Se consultaron 539 destinos de imagen reales en JDH.
+- Cuentas temporales: anónimo, miembro sin asignación, asignación revocada y
+  miembro inactivo bloqueados. Historial separado y acción de otro usuario 404.
+  Campos ajenos al esquema y origen externo rechazados.
+- Una foto existente compartida de Drive se descargó, validó y convirtió a
+  vista previa privada. No se alteraron el archivo ni sus permisos de Drive.
+- Publicación real únicamente en un producto temporal en borrador, restauración
+  de la galería vacía y segunda solicitud idempotente comprobadas. Nombre,
+  descripción, precio y estado del producto permanecieron iguales.
+- Navegador real: selección, preparación, vista previa cargada, cancelación y
+  diseños 1440×1000 / 390×844 sin desborde horizontal ni errores de página.
+- Producción: login 200, versión y API con cuenta temporal, acceso al menú y
+  catálogo comprobados. La asignación real de Ailyn se comprobó en la base;
+  no se inició sesión como Ailyn ni se cambió su contraseña.
+
+Evidencia visual local: `output/ailyn-imagenes-dic14/` en la carpeta principal.
+Los límites externos de Claude y Drive descritos arriba permanecen: no afirmar
+que consultas libres o carpetas privadas están verificadas hasta reautorización
+respectiva. El reemplazo guiado mediante enlace compartido está disponible.
