@@ -703,7 +703,7 @@ function TablaVista({
                       Abrir
                     </button>
                   </div>
-                  <div className="mt-1 flex items-center gap-2"><DisenoBocetoButton href={entry.bocetoHref} /><ReviewLink id={entry.id} compact /><DisenoReunionButton id={entry.id} marcas={entry.marcasTags} /></div>{entry.canPublishWeb && entry.subEstado==='listo' && entry.entregables?.total===entry.entregables?.listos && <div className="mt-2"><BannerPublishButton taskId={entry.id} compact /></div>}
+                  <div className="mt-1 flex items-center gap-2"><DisenoBocetoButton href={entry.bocetoHref} /><ReviewLink id={entry.id} compact /><DisenoReunionButton id={entry.id} marcas={entry.marcasTags} /></div>{entry.canPublishWeb && entry.subEstado==='listo' && !!entry.entregables?.total && entry.entregables.total===entry.entregables.listos && <div className="mt-2"><BannerPublishButton taskId={entry.id} compact /></div>}
                 </Td>
                 <Td>
                   {entry.fechaEntrega ? (
@@ -1227,7 +1227,7 @@ function KanbanCard({ entry, onClick, onDragStart, onArchive, estaMarcadaHoy, on
           </div>
         )
       )}
-      <div className="flex items-center gap-2"><DisenoBocetoButton href={entry.bocetoHref} /><ReviewLink id={entry.id} compact /><DisenoReunionButton id={entry.id} marcas={entry.marcasTags} /></div>{entry.canPublishWeb && entry.subEstado==='listo' && entry.entregables?.total===entry.entregables?.listos && <div className="mt-2"><BannerPublishButton taskId={entry.id} compact /></div>}
+      <div className="flex items-center gap-2"><DisenoBocetoButton href={entry.bocetoHref} /><ReviewLink id={entry.id} compact /><DisenoReunionButton id={entry.id} marcas={entry.marcasTags} /></div>{entry.canPublishWeb && entry.subEstado==='listo' && !!entry.entregables?.total && entry.entregables.total===entry.entregables.listos && <div className="mt-2"><BannerPublishButton taskId={entry.id} compact /></div>}
     </div>
   )
 }

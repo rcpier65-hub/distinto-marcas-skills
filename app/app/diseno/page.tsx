@@ -126,6 +126,7 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
 
   /* Conteo de entregables por tarea (Historia 1/2/3…). */
   const entregablesPorTarea = new Map<string, { total: number; listos: number }>()
+  const webBannerTasks = new Set<string>()
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const ids = (allRows as any[]).map((r) => r.id as string)
@@ -134,6 +135,11 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
       const batch = ids.slice(start, start + 100)
       const ents = await readPublicationPages((from, to) => service.from('diseno_entregables')
         .select('id, tarea_id, listo_at').in('tarea_id', batch).order('id').range(from, to))
+      const {data: bannerTasks} = await service.from('diseno_banner_tasks').select('task_id,category:diseno_banner_categories(destination)').in('task_id',batch)
+      for (const task of bannerTasks ?? []) {
+        const category=Array.isArray(task.category)?task.category[0]:task.category
+        if(category?.destination==='web')webBannerTasks.add(task.task_id)
+      }
       const {data: bannerPieces} = await service.from('diseno_banner_pieces').select('task_id,ready_at').in('task_id',batch)
       for (const b of bannerPieces ?? []) {
         const c=entregablesPorTarea.get(b.task_id)??{total:0,listos:0};c.total++;if(b.ready_at)c.listos++;entregablesPorTarea.set(b.task_id,c)
@@ -168,7 +174,7 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
       marcaEmoji: marca?.emoji_marca ?? null,
       marcasTags: [primaryTag, ...extrasTags],
       esInterno: slug === 'interno',
-      canPublishWeb: canPublishWeb && r.marca_id===JDH_BRAND && (r.tipo_contenido??[]).includes('BANNER'),
+      canPublishWeb: canPublishWeb && r.marca_id===JDH_BRAND && webBannerTasks.has(r.id),
       nombreTarea: r.nombre,
       descripcion: r.descripcion ?? null,
       fechaPublicacion: r.fecha_publicacion ?? null,
