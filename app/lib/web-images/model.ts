@@ -55,3 +55,8 @@ export function replaceProductImage(ids:number[],index:number,newId:number){
  if(!Number.isSafeInteger(index)||index<0||index>=Math.max(1,ids.length)||!Number.isSafeInteger(newId)||newId<0)throw Error('Posición inválida')
  const copy=[...ids];copy[index]=newId;return copy.filter(Boolean)
 }
+
+export function supportedImage(bytes:Uint8Array){
+ const starts=(seq:number[],offset=0)=>seq.every((v,i)=>bytes[offset+i]===v)
+ return starts([0xff,0xd8,0xff])||starts([137,80,78,71,13,10,26,10])||(starts([82,73,70,70])&&starts([87,69,66,80],8))
+}

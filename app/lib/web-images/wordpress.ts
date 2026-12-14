@@ -43,7 +43,7 @@ export async function setImage(t:ImageTarget,value:ImageValue,revision:string){
  if(old.revision!==revision)throw new ImageError('La web cambió desde la vista previa. Prepara el cambio otra vez para conservar lo nuevo.',409)
  if(t.kind==='home')await wp(`wp/v2/pages/${t.id}`,'POST',{meta:{_elementor_data:JSON.stringify(replaceHomeImage(old.data,t.slot,value))}})
  else if(t.kind==='product')await wp(`wc/v3/products/${t.id}`,'PUT',{images:replaceProductImage(old.data,Number(t.slot),value.id).map(id=>({id}))})
- else await wp(`wc/v3/products/categories/${t.id}`,'PUT',{image:{id:value.id}})
+ else await wp(`wc/v3/products/categories/${t.id}`,'PUT',{image:value.id?{id:value.id}:null})
  const after=await current(t)
  if(after.image.id!==value.id)throw new ImageError('No se pudo confirmar el resultado en JDH. Se conservará para revisión.',502)
  return after

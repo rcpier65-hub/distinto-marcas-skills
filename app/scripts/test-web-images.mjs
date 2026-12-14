@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {driveLink,homeImages,replaceHomeImage,replaceProductImage,requestSchema,imageUrl} from '../lib/web-images/model.ts'
+import {driveLink,homeImages,replaceHomeImage,replaceProductImage,requestSchema,imageUrl,supportedImage} from '../lib/web-images/model.ts'
 const url='https://jdhoutdoor.com/wp-content/uploads/old.webp'
 const tree=[{id:'abc',elements:[{widgetType:'image-carousel',settings:{carousel:[{id:10,url,alt:'a'},{id:20,url,alt:'b'}],title:'Keep',link:{url:'https://example.com',id:40}},elements:[]}]}]
 assert.equal(homeImages(tree).length,2)
@@ -21,3 +21,7 @@ assert.equal(imageUrl('javascript:alert(1)'), '')
 assert.equal(requestSchema.safeParse({action:'apply',id:crypto.randomUUID(),price:9}).success,false)
 assert.equal(requestSchema.safeParse({action:'delete',id:crypto.randomUUID()}).success,false)
 console.log('PASS: image-only patch, gallery preservation, mutation isolation, destination/Drive allowlists and strict command schema')
+
+assert.equal(supportedImage(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')),false)
+assert.equal(supportedImage(Buffer.from('<html>access denied</html>')),false)
+assert.equal(supportedImage(new Uint8Array([137,80,78,71,13,10,26,10])),true)

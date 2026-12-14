@@ -6,7 +6,7 @@ import {createServiceClient} from '@/lib/supabase/service'
 import {strategyDB,transaction} from '@/lib/estrategia/db'
 import {isWebAssistantOwner} from '@/lib/web-assistant/access'
 import {getValidAccessToken} from '@/lib/integrations/google-calendar'
-import {JDH_BRAND,driveLink,intentSchema,type ImageTarget,type ImageRequest,type ImageValue} from './model'
+import {JDH_BRAND,driveLink,intentSchema,supportedImage,type ImageTarget,type ImageRequest,type ImageValue} from './model'
 import {ImageError,catalog,current,setImage,uploadImage} from './wordpress'
 const BUCKET='web-image-changes'
 export async function imageAccess(){
@@ -76,13 +76,14 @@ async function sourceFile(prompt:string,chosen?:string){
   // Same public download mechanism as the existing publication covers. No sharing
   // permissions are changed, and no OAuth credential is sent to this host.
   r=await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`,{cache:'no-store',signal:AbortSignal.timeout(30000),redirect:'error'})
-  if(!r.ok||!r.headers.get('content-type')?.startsWith('image/')){await r.body?.cancel();throw new ImageError('No se puede leer esta foto. Usa un archivo ya compartido o pide a Pedro conectar Drive para acceder a archivos privados.')}
+  if(!r.ok||!['image/png','image/jpeg','image/webp'].includes((r.headers.get('content-type')??'').split(';')[0])){await r.body?.cancel();throw new ImageError('No se puede leer esta foto. Usa un archivo ya compartido o pide a Pedro conectar Drive para acceder a archivos privados.')}
  }
  if(!r.ok||!r.body)throw new ImageError('Drive no pudo descargar esa foto.')
  const reader=r.body.getReader(),parts:Uint8Array[]=[];let n=0
  try{for(;;){const c=await reader.read();if(c.done)break;n+=c.value.length;if(n>12*1024*1024){await reader.cancel();throw new ImageError('La foto supera 12 MB.')}parts.push(c.value)}}finally{reader.releaseLock()}
+ const original=Buffer.concat(parts);if(!supportedImage(original))throw new ImageError('El archivo no es una foto JPG, PNG o WebP válida.')
  let bytes:Buffer
- try{bytes=await sharp(Buffer.concat(parts),{limitInputPixels:40000000,animated:false}).rotate().resize({width:4000,height:4000,fit:'inside',withoutEnlargement:true}).webp({quality:90}).toBuffer()}catch{throw new ImageError('El archivo no se pudo validar como una foto JPG, PNG o WebP.')}
+ try{bytes=await sharp(original,{limitInputPixels:40000000,animated:false}).rotate().resize({width:4000,height:4000,fit:'inside',withoutEnlargement:true}).webp({quality:90}).toBuffer()}catch{throw new ImageError('El archivo no se pudo validar como una foto JPG, PNG o WebP.')}
  return {bytes,name}
 }
 async function intent(prompt:string,list:ImageTarget[],selected?:string){
