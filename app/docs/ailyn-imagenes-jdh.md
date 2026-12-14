@@ -92,3 +92,7 @@ Evidencia visual local: `output/ailyn-imagenes-dic14/` en la carpeta principal.
 Los límites externos de Claude y Drive descritos arriba permanecen: no afirmar
 que consultas libres o carpetas privadas están verificadas hasta reautorización
 respectiva. El reemplazo guiado mediante enlace compartido está disponible.
+
+Limpieza final verificada: cuentas y asignaciones de QA, solicitudes y vistas
+previas temporales, medio de WordPress y producto borrador eliminados. El archivo
+original compartido de Drive se conservó. Contenedor de QA y túnel cerrados.
