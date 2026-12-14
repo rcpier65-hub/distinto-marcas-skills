@@ -843,7 +843,7 @@ function KanbanVista({
            En desktop, 4 columnas. (El drag-drop HTML5 no funciona en touch,
            así que en mobile se usa el menú de sub-estado de cada card.) */
         display: 'grid',
-        gridTemplateColumns: isMobile ? '1fr' : 'repeat(4, minmax(260px, 1fr))',
+        gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'repeat(4, minmax(260px, 1fr))',
         gap: 14,
       }}>
         {KANBAN_COLUMNS.map((col) => {
@@ -877,7 +877,7 @@ function KanbanVista({
                    + filter saturate(0.6) que apaga los colores —
                    pedido de Pedro: "que se vea con opacidad no tan
                    claro todo". El resto de columnas a 100%. */
-                position: 'relative',
+                position: 'relative', minWidth: 0,
                 background: isOver ? `${cfg.color}10` : 'rgba(255, 255, 255, 0.018)',
                 border: `1px solid ${isOver ? cfg.color : 'rgba(255, 255, 255, 0.06)'}`,
                 borderRadius: 12,
