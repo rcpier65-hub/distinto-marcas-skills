@@ -60,7 +60,7 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
   const service = createServiceClient() as any
 
   const SELECT = `
-    id, nombre, descripcion,
+    id, marca_id, nombre, descripcion,
     fecha_publicacion, fecha_diseno, fecha_entrega,
     estado, estado_tarea, diseno_terminado_at,
     plataformas, tipo_contenido,
@@ -69,7 +69,7 @@ export default async function DisenoPage({ searchParams }: { searchParams: Promi
     marca:marcas(slug, nombre, color_primario_hex, emoji_marca)
   `
   const FALLBACK_SELECT = `
-    id, nombre,
+    id, marca_id, nombre,
     fecha_publicacion, fecha_diseno,
     estado, estado_tarea, diseno_terminado_at,
     plataformas, tipo_contenido,
