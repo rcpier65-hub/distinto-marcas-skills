@@ -26,7 +26,7 @@ posición guardado en Diseño define Portada de Inicio N; el título y nombre de
 archivo no cambian el orden. Se indica qué otras posiciones permanecerán intactas.
 La persona revisa las imágenes, marca su aprobación y pulsa «Publicar en la página
 web». Se suben todas las imágenes y se actualiza el carrusel en una sola escritura;
-se conserva el resto de la página. «Restaurar anteriores» revierte el conjunto
+se conserva el resto de la página. «Revertir publicación» pide confirmación y restaura el conjunto
 solo si nadie cambió la página después. La preparación no modifica WordPress.
 
 Piezas pendientes, tarea no Lista, versiones obsoletas y posiciones inexistentes
@@ -123,3 +123,23 @@ de `marca_id` para que el botón del tablero recibiera la marca real.
 Evidencia `output/banners-publicar-dic14/produccion/` en la carpeta principal.
 No se pulsó Publicar sobre la portada pública; la verificación de escritura real
 se limita al borrador de WordPress descrito arriba.
+
+## Publicación real de JDH y reversión · 15 de diciembre de 2026
+
+En la tarea «3 BANNERS WEB JDH» se publicaron las posiciones 1, 2 y 3 desde
+Diseño. La cuarta se conservó. La primera lectura de WordPress confirmó los
+datos nuevos mientras el carrusel público aún mostraba las imágenes previas.
+Tras actualizar la caché de Elementor se verificaron las cuatro diapositivas
+en el navegador público. Las tres imágenes de respaldo siguen disponibles.
+La restauración simulada con los valores guardados reprodujo la revisión
+original completa. No se retiraron las ofertas de la portada pública.
+
+Versión de la agencia en el VPS `334c5718`, basada en `2aa3a1c8`.
+Al publicar o revertir, la app compara las posiciones del carrusel público
+con el documento guardado. Si la comprobación falla, solicita una renovación
+de la caché de Elementor y vuelve a leer el inicio sin repetir la escritura.
+Si sigue sin confirmar, conserva el registro de WordPress y avisa al operador.
+Una vista previa cancelada o fallida deja accesible la publicación anterior.
+
+Pruebas en `app/scripts/test-public-carousel.mjs`, `test-banner-batch.mjs`
+y `test-web-images.mjs`. Configuración y redes del VPS conservadas.
