@@ -4,7 +4,7 @@ import {strategyDB,transaction} from '@/lib/estrategia/db'
 import {JDH_BRAND,driveLink,homeImages,orderedBannerTarget,type ImageTarget,type ImageValue} from './model'
 import {sourceFile,targets,invalidateTargets,type ImageActor} from './server'
 import {current,setHomeImages,uploadImage,ImageError} from './wordpress'
-import type {BannerBatch,BannerPublishData} from './batch-model'
+import {PUBLIC_CHECK_WARNING,type BannerBatch,type BannerPublishData} from './batch-model'
 import type {PoolClient} from 'pg'
 const BUCKET='web-image-changes'
 type Piece={id:string;position:number;drive_url:string|null;ready_at:string|null;version:string}
@@ -33,7 +33,16 @@ async function readBatch(a:ImageActor,id:string):Promise<BannerBatch|null>{
 }
 export async function bannerPublishData(a:ImageActor,taskId:string):Promise<BannerPublishData>{
  const t=await taskState(taskId),why=reason(t)
- const {rows}=await strategyDB().query(`select id from web_banner_batches where task_id=$1 and brand_id=$2 and ($3::boolean or user_id=$4) order by created_at desc limit 1`,[taskId,JDH_BRAND,a.owner,a.user.id])
+ // A discarded or failed refresh must not hide the last reversible publication.
+ const {rows}=await strategyDB().query(`with history as (
+  select id,status,created_at,approved_at from web_banner_batches
+  where task_id=$1 and brand_id=$2 and ($3::boolean or user_id=$4)
+ ), latest as (select * from history order by created_at desc limit 1)
+ select coalesce(
+  case when latest.status in ('cancelled','failed') then
+   (select id from history where status='applied' order by approved_at desc limit 1)
+  end, latest.id
+ ) as id from latest`,[taskId,JDH_BRAND,a.owner,a.user.id])
  return {taskId,name:t.nombre,quantity:t.quantity,canPrepare:!why,reason:why,batch:rows[0]?await readBatch(a,rows[0].id):null}
 }
 export async function prepareBanners(a:ImageActor,id:string,taskId:string){
@@ -122,8 +131,9 @@ export async function decideBanners(a:ImageActor,id:string,action:'apply'|'rever
    changes.push({target:c.target,value})
   }
   const after=await setHomeImages(changes,expected),status=action==='apply'?'applied':'reverted'
-  await db.query(`update web_image_requests set status=$2,after_revision=$3,reply=$4,updated_at=now() where batch_id=$1`,[id,status,after.revision,action==='apply'?'Publicado con la tarea completa.':'Restaurado con la tarea completa.'])
-  await db.query(`update web_banner_batches set status=$2,after_revision=$3,reply=$4,approved_by=case when $5 then $6 else approved_by end,approved_at=case when $5 then now() else approved_at end,updated_at=now() where id=$1`,[id,status,after.revision,action==='apply'?`${children.length} banners publicados en la página web.`:'Se restauraron los banners anteriores.',action==='apply',a.user.id])
+  const warning=after.visible?'':`WordPress ${action==='apply'?'guardó':'restauró'} los banners. ${PUBLIC_CHECK_WARNING}`
+  await db.query(`update web_image_requests set status=$2,after_revision=$3,reply=$4,updated_at=now() where batch_id=$1`,[id,status,after.revision,warning||(action==='apply'?'Publicado con la tarea completa.':'Restaurado con la tarea completa.')])
+  await db.query(`update web_banner_batches set status=$2,after_revision=$3,reply=$4,approved_by=case when $5 then $6 else approved_by end,approved_at=case when $5 then now() else approved_at end,updated_at=now() where id=$1`,[id,status,after.revision,warning||(action==='apply'?`${children.length} banners publicados en la página web.`:'Se restauraron los banners anteriores.'),action==='apply',a.user.id])
   await db.query('COMMIT');inTransaction=false;invalidateTargets()
  }catch(e){
   if(inTransaction){await db.query('ROLLBACK');inTransaction=false}

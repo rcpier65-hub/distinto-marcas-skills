@@ -164,7 +164,7 @@ export async function decide(a:ImageActor,id:string,action:'apply'|'revert'|'can
     await db.query('update web_image_requests set new_media=$2,updated_at=now() where id=$1',[id,JSON.stringify(next)])
    }else next=r.before_value
    const after=await setImage(target,next,expected)
-   await db.query('update web_image_requests set status=$2,reply=$3,after_revision=$4,updated_at=now() where id=$1',[id,action==='apply'?'applied':'reverted',action==='apply'?`Imagen publicada en ${target.name}.`:`Se restauró la imagen anterior de ${target.name}.`,after.revision])
+   await db.query('update web_image_requests set status=$2,reply=$3,after_revision=$4,updated_at=now() where id=$1',[id,action==='apply'?'applied':'reverted',!after.visible?'WordPress guardó el cambio. Revisa la portada porque no se pudo verificar la imagen pública.':action==='apply'?`Imagen publicada en ${target.name}.`:`Se restauró la imagen anterior de ${target.name}.`,after.revision])
    cached=null
   }catch(e){await db.query(`update web_image_requests set status='uncertain',reply=$2,updated_at=now() where id=$1`,[id,'No se pudo confirmar el cambio en JDH. No se repetirá automáticamente. Pedro puede revisar el historial y la web.']);throw e}
  }finally{if(locked)await db.query('select pg_advisory_unlock(hashtext($1))',[`web-image-site:${JDH_BRAND}`]);db.release()}

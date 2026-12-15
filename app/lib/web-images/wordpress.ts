@@ -1,18 +1,28 @@
 import 'server-only'
+import {verifyCarousel} from './public-carousel'
 import {writeBannerSet} from './batch-write'
 import {createHash} from 'node:crypto'
 import {SITE,homeImages,replaceHomeImage,replaceProductImage,imageUrl,type ImageTarget,type ImageValue} from './model'
 const HOME=29164
 export class ImageError extends Error {constructor(message:string,public status=400){super(message)}}
 const hash=(x:unknown)=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
-export async function wp(path:string,method='GET',body?:unknown):Promise<any>{ // eslint-disable-line @typescript-eslint/no-explicit-any
- if(!/^(wp\/v2\/(pages(?:\/\d+)?|media(?:\/\d+)?)|wc\/v3\/products(?:\/categories)?(?:\/\d+)?)(?:\?|$)/.test(path))throw new ImageError('Ruta no permitida',403)
+async function wp(path:string,method='GET',body?:unknown):Promise<any>{ // eslint-disable-line @typescript-eslint/no-explicit-any
+ const refresh=path==='elementor/v1/cache'&&method==='DELETE'&&body===undefined
+ if(!refresh&&(!['GET','POST','PUT'].includes(method)||!/^(wp\/v2\/(pages(?:\/\d+)?|media(?:\/\d+)?)|wc\/v3\/products(?:\/categories)?(?:\/\d+)?)(?:\?|$)/.test(path)))throw new ImageError('Ruta no permitida',403)
  const user=process.env.JDH_WP_USER,pass=process.env.JDH_WP_APP_PASSWORD
  if(!user||!pass)throw new ImageError('La conexión de JDH necesita revisión del administrador.',503)
  const binary=body instanceof Uint8Array
  const r=await fetch(`${SITE}/wp-json/${path}`,{method,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(35000),headers:{Authorization:`Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`,'User-Agent':'curl/8.10.1',...(body?{'Content-Type':binary?'image/webp':'application/json'}:{}),...(binary?{'Content-Disposition':'attachment; filename="distinto-imagen.webp"'}:{})},body:body?(binary?body as BodyInit:JSON.stringify(body)):undefined})
  if(!r.ok)throw new ImageError(`JDH no pudo ${method==='GET'?'consultar':'guardar'} la imagen (HTTP ${r.status}).`,502)
+ if(refresh)return
  return r.json()
+}
+async function checkHomepage(tree:unknown){
+ return verifyCarousel(tree,async()=>{
+  const r=await fetch(SITE+'/',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000)})
+  if(!r.ok)throw new Error('No se pudo consultar Inicio.')
+  return r.text()
+ },()=>wp('elementor/v1/cache','DELETE'))
 }
 function homeData(p:any){return typeof p.meta?._elementor_data==='string'?JSON.parse(p.meta._elementor_data):p.meta?._elementor_data} // eslint-disable-line @typescript-eslint/no-explicit-any
 export async function catalog():Promise<ImageTarget[]>{
@@ -47,7 +57,8 @@ export async function setImage(t:ImageTarget,value:ImageValue,revision:string){
  else await wp(`wc/v3/products/categories/${t.id}`,'PUT',{image:value.id?{id:value.id}:null})
  const after=await current(t)
  if(after.image.id!==value.id)throw new ImageError('No se pudo confirmar el resultado en JDH. Se conservará para revisión.',502)
- return after
+ const visible=t.kind!=='home'||!t.slot.includes('.settings.carousel.')||await checkHomepage(after.data)
+ return {...after,visible}
 }
 export async function uploadImage(id:string,bytes:Uint8Array):Promise<ImageValue>{
  // Unique slug lets an uncertain upload be reconciled without creating another file.
@@ -62,6 +73,8 @@ export async function uploadImage(id:string,bytes:Uint8Array):Promise<ImageValue
 
 export async function setHomeImages(changes:{target:ImageTarget;value:ImageValue}[],revision:string){
  if(!changes.length||changes.some(c=>c.target.kind!=='home'||c.target.id!==HOME))throw new ImageError('Solo portadas de Inicio de JDH.',403)
- try{return await writeBannerSet(changes.map(c=>({slot:c.target.slot,value:c.value})),revision,()=>current(changes[0].target),tree=>wp(`wp/v2/pages/${HOME}`,'POST',{meta:{_elementor_data:JSON.stringify(tree)}}))}
- catch(e){throw new ImageError(e instanceof Error?e.message:'No se pudo confirmar la publicación.',409)}
+ try{
+  const after=await writeBannerSet(changes.map(c=>({slot:c.target.slot,value:c.value})),revision,()=>current(changes[0].target),tree=>wp(`wp/v2/pages/${HOME}`,'POST',{meta:{_elementor_data:JSON.stringify(tree)}}))
+  return {...after,visible:await checkHomepage(after.data)}
+ }catch(e){throw new ImageError(e instanceof Error?e.message:'No se pudo confirmar la publicación.',409)}
 }
