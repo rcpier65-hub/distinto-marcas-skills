@@ -16,12 +16,23 @@ entregables sociales ni fecha de publicación. Su configuración es inmutable pa
 no perder enlaces o cambiar el orden de piezas ya publicadas.
 
 En IA · Imágenes web, «Tareas de Diseño» muestra solo tareas web de la marca
-conectada (actualmente JDH Outdoor). Se elige la tarea y Banner N; el servidor
-resuelve Portada de Inicio N y el archivo guardado en Diseño. Piezas pendientes
-no se pueden publicar; posiciones inexistentes o ambiguas se rechazan. No se
-asignan fotos de productos ni otras secciones por coincidencia parcial.
-La vista previa y Publicar imagen/Restaurar anterior mantienen el flujo existente.
-«Otra foto» conserva el reemplazo manual de productos y otras imágenes.
+conectada (actualmente JDH Outdoor). Se elige la tarea completa y «Ver banners y
+publicar». La misma vista se abre desde «Publicar» en la tarjeta/tabla de Diseño
+o «Vista previa y publicar en la web» en el detalle. El acceso del tablero aparece
+cuando la tarea está Lista y todas sus piezas están listas para usar.
+
+La vista conjunta muestra Antes/Por publicar para cada Banner N. El número de
+posición guardado en Diseño define Portada de Inicio N; el título y nombre del
+archivo no cambian el orden. Se indica qué otras posiciones permanecerán intactas.
+La persona revisa las imágenes, marca su aprobación y pulsa «Publicar en la página
+web». Se suben todas las imágenes y se actualiza el carrusel en una sola escritura;
+se conserva el resto de la página. «Restaurar anteriores» revierte el conjunto
+solo si nadie cambió la página después. La preparación no modifica WordPress.
+
+Piezas pendientes, tarea no Lista, versiones obsoletas y posiciones inexistentes
+o ambiguas bloquean publicar. No se asignan fotos de productos ni otras secciones
+por coincidencia parcial. «Otra foto» conserva el reemplazo manual de productos
+y otras imágenes; los banners vinculados ya no se publican individualmente.
 
 Facebook y otras categorías organizan entregables; esta integración no publica
 portadas de Facebook. Otras marcas pueden crear tareas Banner, pero no obtienen
@@ -73,3 +84,42 @@ desborde ni errores de página. En producción se comprobaron el selector, las t
 piezas, el enlace a la tarea y las APIs. Limpieza comprobada de tareas, piezas,
 categorías, usuarios, permisos temporales, previews, solicitudes, producto borrador
 y medio de WordPress; el archivo original de Drive quedó intacto.
+
+
+## Publicación conjunta de banners — 14 diciembre 2026
+
+Implementación funcional `2aa3a1c8`, sobre producción `81344e6c`; rama
+`codex/banners-publicar-lote`. Migración aditiva aplicada:
+`20261214220000_web_banner_batches.sql`, con RLS y acceso solo desde servidor.
+No altera la tarea real ni publica sus tres archivos durante QA.
+
+`/api/web-images/banners` prepara, publica, cancela y restaura conjuntos. Requiere
+sesión activa, permiso específico de imágenes y acceso a JDH; comprueba origen,
+esquema y propiedad de la vista previa (Pedro puede revisar todas). Guarda la
+aprobación, versiones de piezas y revisión de WordPress. Usa bloqueos de tarea y
+sitio; las operaciones repetidas son idempotentes. Si una escritura queda sin
+confirmar, bloquea reintentos automáticos y la señala para revisión.
+
+Pruebas puras: `scripts/test-web-images.mjs` y `scripts/test-banner-batch.mjs`.
+La segunda comprueba escritura única, orden, conservación de la cuarta posición,
+textos/configuración, versiones obsoletas, duplicados, fallos y restauración.
+API probada con cuentas temporales: tres imágenes reales de Drive, posiciones
+exactas, autorización/origen, aprobación obligatoria, cambios de tarea/web,
+cancelación y reintentos. WordPress real probado en una página temporal **en
+borrador**: tres cambios juntos, lectura posterior y restauración; borrador eliminado
+y portada pública comprobada intacta. No se inició sesión como Ailyn.
+
+Publicación verificada en Hostinger: `/api/version = 2aa3a1c8`; se revalidó la
+base `81344e6c` antes de promover exclusivamente el servicio app. Imagen previa
+`distinto-agencia:before-batch-81344e6c`; fuente exacta en
+`/docker/distinto-agencia/releases/2aa3a1c8`. Compilación local Next/TypeScript y
+lint afectado aprobados. Configuración, credenciales y redes existentes conservadas.
+
+Navegador real en candidato y producción: escritorio 1440×1000, móvil 390×844,
+seis imágenes Antes/Por publicar cargadas, tres posiciones, cuarta preservada,
+publicación deshabilitada hasta aprobar, cierre con teclado y accesos desde
+chat/detalle/Kanban. Sin desborde ni errores de página. Se corrigió la selección
+de `marca_id` para que el botón del tablero recibiera la marca real.
+Evidencia `output/banners-publicar-dic14/produccion/` en la carpeta principal.
+No se pulsó Publicar sobre la portada pública; la verificación de escritura real
+se limita al borrador de WordPress descrito arriba.
