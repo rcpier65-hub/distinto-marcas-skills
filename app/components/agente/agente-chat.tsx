@@ -134,7 +134,7 @@ export function AgenteChat(props: AgenteProps) {
 
   const ir: Acciones["ir"] = useCallback((b) => {
     if (b.accion && props.onIr?.(b.accion) !== false) { if (modo === "flotante" && !grande) setAbierto(false); return; }
-    if (b.ruta && b.ruta.startsWith("/") && !b.ruta.startsWith("//")) router.push(b.ruta);
+    if (b.ruta && /^\/(?![\/\\])[^\\\s]*$/.test(b.ruta)) router.push(b.ruta);
   }, [props, router, modo, grande]);
 
   // Seguir una respuesta en curso (texto que va llegando + pasos).

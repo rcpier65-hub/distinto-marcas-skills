@@ -7,8 +7,9 @@ import { queue, type Range, type Snapshot } from "@/lib/ads/model";
 import { campaigns, scopeSnapshot, commerceTotals, evaluateCampaigns } from "@/lib/ads/analysis";
 import { puedeVerNota } from "@/lib/notas-reuniones/acceso";
 import type { Firma } from "./firma";
+import { metaHerramientas, metaEsquema, metaUsar, metaAprobar } from "./meta-escritura";
 
-// Herramientas que el agente del chat puede usar. TODAS son de lectura y vuelven a revisar
+// Herramientas que el agente del chat puede usar. Todas vuelven a revisar
 // los permisos de quien escribe (no los del agente). Para sumar una: nombre, para qué sirve
 // (lo lee el modelo), su etiqueta en pantalla, sus campos y qué hace.
 export type Ctx = { f: Firma; a: Actor };
@@ -155,6 +156,46 @@ export const HERRAMIENTAS: Herramienta[] = [
       const w = await load(ctx.a, marca(ctx), rango());
       return { actividad: w.activity.map((x: Record<string, unknown>) => ({ accion: x.action, detalle: x.detail, quien: x.actor_name, cuando: x.created_at })) };
     },
+  },
+  {
+    nombre: "meta_herramientas",
+    descripcion:
+      "Lista las herramientas del MCP oficial de Meta Ads que puedes usar en la cuenta publicitaria de ESTA marca, con su clase: leer (consulta), crear (solo Pedro; Meta lo deja en borrador o pausado, no gasta) o aprobar (puede gastar o borrar: queda pendiente hasta que Pedro apruebe). buscar = filtra por texto (p. ej. 'ad_set', 'creative').",
+    etiqueta: "Revisando qué se puede hacer en Meta",
+    modulos: ["ads"],
+    campos: z.object({ buscar: z.string().max(60).optional() }),
+    hacer: (ctx, args) => metaHerramientas(ctx, args.buscar as string | undefined),
+  },
+  {
+    nombre: "meta_esquema",
+    descripcion: "Campos exactos (JSON Schema) e instrucciones de UNA herramienta del MCP de Meta. Léelo antes de usarla por primera vez.",
+    etiqueta: "Leyendo cómo se usa en Meta",
+    modulos: ["ads"],
+    campos: z.object({ nombre: z.string().regex(/^ads_[a-z0-9_]+$/) }),
+    hacer: (ctx, args) => metaEsquema(ctx, String(args.nombre)),
+  },
+  {
+    nombre: "meta_usar",
+    descripcion:
+      "Usa una herramienta del MCP oficial de Meta Ads en la cuenta de ESTA marca (la cuenta la pone la app; no la cambies). argumentos = los campos de meta_esquema. resumen = en una frase, qué haces y por qué, en palabras de Pedro. Consultas: cualquiera. Crear/editar en borrador o pausado: solo Pedro. Activar, publicar, presupuestos, borrar: devuelve pendiente=true con un código; NO está hecho hasta meta_aprobar.",
+    etiqueta: "Trabajando en Meta Ads",
+    modulos: ["ads"],
+    campos: z.object({
+      herramienta: z.string().regex(/^ads_[a-z0-9_]+$/),
+      argumentos: z.record(z.string(), z.unknown()).optional(),
+      resumen: z.string().min(3).max(600),
+    }),
+    hacer: (ctx, args) =>
+      metaUsar(ctx, String(args.herramienta), (args.argumentos as Record<string, unknown>) || {}, String(args.resumen)),
+  },
+  {
+    nombre: "meta_aprobar",
+    descripcion:
+      "Ejecuta un cambio de Meta que quedó pendiente, SOLO después de que Pedro respondió exactamente «Aprobar CODIGO» en su último mensaje. Si no lo hizo, no lo llames.",
+    etiqueta: "Aplicando el cambio aprobado en Meta",
+    modulos: ["ads"],
+    campos: z.object({ codigo: z.string().regex(/^[A-Za-z0-9]{5}$/) }),
+    hacer: (ctx, args) => metaAprobar(ctx, String(args.codigo)),
   },
   {
     nombre: "marca_publicaciones",

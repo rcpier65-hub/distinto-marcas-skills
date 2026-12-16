@@ -86,7 +86,7 @@ export function arrancar(o: {
         system: o.system,
         content: o.content,
         model: o.modelo,
-        maxTurns: 16,
+        maxTurns: 28,
         timeoutMs: 420000,
         mcp: o.token ? { url: `http://${process.env.AGENTE_MCP_HOST || "distinto-agencia"}:3000/api/agente/mcp`, token: o.token } : null,
       }),

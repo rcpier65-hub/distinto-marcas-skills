@@ -75,6 +75,7 @@ export async function POST(req: Request) {
     const system = [
       SISTEMA_BASE, m.rol, m.navegacion || "",
       b ? `Marca de esta conversación: ${b.nombre} (${b.slug}).` : "",
+      modId === "ads" ? (a.access?.owner ? "Quien escribe es Pedro (dueño): puede pedirte cambios en Meta." : "Quien escribe es del equipo, no Pedro: no hagas cambios en Meta, solo consultas y recomendaciones.") : "",
       cfg.general ? `Instrucciones de la agencia para este asistente:\n${cfg.general}` : "",
       cfg.marca ? `Instrucciones para esta marca:\n${cfg.marca}` : "",
       `Hoy es ${hoy} (hora de Lima).`,
