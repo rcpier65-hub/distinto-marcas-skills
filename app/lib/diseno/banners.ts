@@ -1,4 +1,5 @@
 import 'server-only'
+import {isDeepStrictEqual} from 'node:util'
 import {actor,type Actor,StrategyError} from '@/lib/estrategia/access'
 import {strategyDB,transaction} from '@/lib/estrategia/db'
 import {driveLink} from '@/lib/web-images/model'
@@ -16,7 +17,10 @@ export async function categories(){return (await strategyDB().query<BannerCatego
 export async function validateBannerConfig(a:Actor,brandId:string,config:BannerConfig){
  requireDesign(a);bannerConfigSchema.parse(config)
  if(a.brands&&!a.brands.includes(brandId))throw new StrategyError('Sin acceso a esta marca.',403)
- if(!(await categories()).some(c=>c.id===config.categoryId))throw new StrategyError('Selecciona una categoría válida.')
+ const category=(await categories()).find(c=>c.id===config.categoryId)
+ if(!category)throw new StrategyError('Selecciona una categoría válida.')
+ if(category.destination==='web'&&!config.webPlan)throw new StrategyError('Elige si quieres añadir o reemplazar banners y selecciona las posiciones.')
+ if(category.destination!=='web'&&config.webPlan)throw new StrategyError('El orden del carrusel solo se usa en banners web.')
 }
 export async function configureBanners(a:Actor,taskId:string,config:BannerConfig){
  const task=await taskAccess(a,taskId);await validateBannerConfig(a,task.marca_id,config)
@@ -26,15 +30,15 @@ export async function configureBanners(a:Actor,taskId:string,config:BannerConfig
   if(a.brands&&!a.brands.includes(locked.rows[0]?.marca_id))throw new StrategyError('La tarea cambió de marca. Recarga para continuar.',403)
   if((await db.query('select 1 from diseno_entregables where tarea_id=$1 limit 1',[taskId])).rows.length)throw new StrategyError('Esta tarea tiene entregables de redes. Crea otra tarea Banner para conservarlos.')
   const existing=await db.query('select * from diseno_banner_tasks where task_id=$1',[taskId])
-  if(existing.rows.length){const e=existing.rows[0];if(e.category_id!==config.categoryId||e.quantity!==config.quantity)throw new StrategyError('Esta tarea ya tiene banners configurados. Se conservan sus piezas y enlaces.',409);return}
-  await db.query('insert into diseno_banner_tasks(task_id,category_id,quantity) values($1,$2,$3)',[taskId,config.categoryId,config.quantity])
+  if(existing.rows.length){const e=existing.rows[0];if(e.category_id!==config.categoryId||e.quantity!==config.quantity||!isDeepStrictEqual(e.web_plan,config.webPlan??null))throw new StrategyError('Esta tarea ya tiene banners configurados. Se conservan sus piezas y enlaces.',409);return}
+  await db.query('insert into diseno_banner_tasks(task_id,category_id,quantity,web_plan) values($1,$2,$3,$4)',[taskId,config.categoryId,config.quantity,config.webPlan??null])
   // One existing final file can be reused when organizing a legacy one-piece task.
   const link=driveLink(task.drive_resultado_url??'')
   await db.query(`insert into diseno_banner_pieces(task_id,position,drive_url,updated_by) select $1,n,case when $2=1 then $3 else null end,$4 from generate_series(1,$2) n`,[taskId,config.quantity,link&&!link.folder?task.drive_resultado_url:null,a.user.id])
   await db.query(`update publicaciones set tipo_contenido=array['BANNER'],updated_by=$2 where id=$1`,[taskId,a.user.id])
  })
 }
-const SELECT=`select b.id,b.task_id,p.nombre task_name,b.position,b.drive_url,b.ready_at,b.updated_at::text,c.name category,c.destination,r.status publication_status,r.updated_at::text published_at,r.design_snapshot->>'version' published_version
+const SELECT=`select b.id,b.task_id,p.nombre task_name,b.position,t.web_plan,b.drive_url,b.ready_at,b.updated_at::text,c.name category,c.destination,r.status publication_status,r.updated_at::text published_at,r.design_snapshot->>'version' published_version
  from diseno_banner_pieces b join diseno_banner_tasks t on t.task_id=b.task_id join diseno_banner_categories c on c.id=t.category_id join publicaciones p on p.id=t.task_id join marcas m on m.id=p.marca_id
  left join lateral (select status,updated_at,design_snapshot from web_image_requests where design_piece_id=b.id and status in ('applied','reverted','applying','uncertain') order by updated_at desc limit 1) r on true`
 export async function taskBanners(a:Actor,id:string){await taskAccess(a,id);return (await strategyDB().query<BannerPiece>(`${SELECT} where b.task_id=$1 order by b.position`,[id])).rows}
@@ -43,6 +47,7 @@ export async function imageBanner(brandId:string,pieceId:string){
  z.string().uuid().parse(pieceId)
  const {rows}=await strategyDB().query<BannerPiece>(`${SELECT} where p.marca_id=$1 and b.id=$2 and m.activa and p.es_tarea_diseno and c.destination='web'`,[brandId,pieceId])
  const p=rows[0];if(!p)throw new StrategyError('Este banner no corresponde a la marca web autorizada.',404)
+ if(p.web_plan)throw new StrategyError('Usa la vista previa completa para publicar los banners en el orden aprobado.',409)
  if(!p.ready_at||!p.drive_url)throw new StrategyError('Termina el banner y márcalo Listo en Diseño antes de publicarlo.',409)
  const link=driveLink(p.drive_url);if(!link||link.folder)throw new StrategyError('El banner necesita el enlace directo de su foto de Drive.')
  return p

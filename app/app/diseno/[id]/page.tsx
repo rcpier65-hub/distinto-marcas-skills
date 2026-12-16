@@ -139,7 +139,7 @@ export default async function DisenoDetailPage({ params }: PageProps) {
 
       {entregables.length > 0 && <EntregablesPanel tipo={tipoEntregable} iniciales={entregables} />}
 
-      <BannerPanel taskId={id} canPublishWeb={pub.marca_id===JDH_BRAND && !!await imageAccess()}/>
+      <BannerPanel taskId={id} brand={currentSlug??''} canPublishWeb={pub.marca_id===JDH_BRAND && !!await imageAccess()}/>
 
       <DisenoDetailForm
         publicacion={{

@@ -2,10 +2,18 @@
 
 ## Flujo
 
-En Diseño → Nueva tarea → Banner se elige Web, Portada de Facebook o una categoría
-creada con +. Cada categoría tiene destino web/Facebook/otro. Se indica marca y
-cantidad (1–20); una tarea contiene las piezas Banner 1, Banner 2, etc. No crea
-publicaciones en la grilla social ni cambia las fechas de otros contenidos.
+En Diseño → Nueva tarea → Banner, selecciona la marca y elige Banner web,
+Portada de Facebook o una categoría creada con +. En web, JDH muestra su
+carrusel actual. En las marcas sin conexión se indica la cantidad manualmente.
+
+- Nuevo banner permite insertar de 1 a 20 piezas consecutivas desde la posición
+  elegida. Con tres portadas, la posición 4 añade al final. Con cuatro, la 4
+  desplaza la anterior al lugar 5 y la 5 añade al final.
+- Reemplazar permite seleccionar Todos o marcar posiciones individuales.
+  Elegir 1 y 3 solicita dos archivos, uno para cada número, y conserva el 2.
+  Los nombres de los archivos no afectan al orden.
+
+Las piezas se guardan en una sola tarea de Diseño, fuera de la grilla social.
 
 En el detalle, cada pieza tiene archivo directo de Drive y «Listo para usar».
 El cambio de archivo desmarca Listo; se guarda explícitamente. La tarea conserva
@@ -21,13 +29,13 @@ publicar». La misma vista se abre desde «Publicar» en la tarjeta/tabla de Dis
 o «Vista previa y publicar en la web» en el detalle. El acceso del tablero aparece
 cuando la tarea está Lista y todas sus piezas están listas para usar.
 
-La vista conjunta muestra Antes/Por publicar para cada Banner N. El número de
-posición guardado en Diseño define Portada de Inicio N; el título y nombre del
-archivo no cambian el orden. Se indica qué otras posiciones permanecerán intactas.
-La persona revisa las imágenes, marca su aprobación y pulsa «Publicar en la página
-web». Se suben todas las imágenes y se actualiza el carrusel en una sola escritura;
-se conserva el resto de la página. «Revertir publicación» pide confirmación y restaura el conjunto
-solo si nadie cambió la página después. La preparación no modifica WordPress.
+La vista conjunta muestra el orden final con miniaturas de los banners nuevos,
+reemplazados y conservados. En cada reemplazo se puede consultar la imagen
+anterior. La persona revisa el orden, marca su aprobación y pulsa «Publicar en la
+página web». WordPress recibe el carrusel completo en una sola escritura.
+«Revertir publicación» restaura los elementos reemplazados o retira únicamente
+las inserciones del lote, previa comprobación de la versión y el orden original.
+La preparación de la vista previa solo lee WordPress.
 
 Piezas pendientes, tarea no Lista, versiones obsoletas y posiciones inexistentes
 o ambiguas bloquean publicar. No se asignan fotos de productos ni otras secciones
@@ -41,6 +49,13 @@ sin inferencia de Claude. Los límites de Drive privado y del chat libre siguen
 los descritos en `ailyn-imagenes-jdh.md`.
 
 ## Implementación y permisos
+
+La migración `20261216160000_banner_carousel_order.sql` guarda la operación y las
+posiciones en `diseno_banner_tasks.web_plan`. La vista previa conserva la lista
+anterior y el plan en `web_banner_batches.carousel_plan`. Las tareas anteriores
+mantienen su comportamiento de reemplazo desde la posición 1 y sus recibos
+siguen siendo reversibles. La API vuelve a comprobar el estado, los archivos,
+las posiciones y la revisión de Inicio antes de publicar.
 
 Migración `20261214190000_diseno_banners.sql`: categorías, configuración por tarea,
 piezas numeradas y asociación/snapshot de versión en `web_image_requests`.

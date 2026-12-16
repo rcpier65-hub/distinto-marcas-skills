@@ -1269,7 +1269,7 @@ function NuevaTareaModal({
   const [entregables, setEntregables] = useState<ItemEntregable[]>([])
   /* Carrusel: cuántos slides lleva (Pedro 02-oct-2026). */
   const [nSlides, setNSlides] = useState(5)
-  const [banner,setBanner]=useState<BannerConfig>({categoryId:WEB_CATEGORY,quantity:1})
+  const [banner,setBanner]=useState<BannerConfig>({categoryId:WEB_CATEGORY,quantity:0})
   /* Reunión de ENTREGA (Pedro 30-sep-2026): se escribe en una frase como en el
      calendario ("el viernes 2 de octubre a las 11am") y se agenda al crear. */
   const [reunionTexto, setReunionTexto] = useState('')
@@ -1348,6 +1348,7 @@ function NuevaTareaModal({
     if (esParaPublicar && redes.length === 0) { toast.error('Elige al menos una red'); return }
     if (esParaPublicar && !marcaSlug) { toast.error('Selecciona la marca'); return }
     if (esParaPublicar && entregables.length === 0) { toast.error('Elige en el calendario los días que vas a diseñar'); return }
+    if (tipo === 'banner' && marcaElegida && !banner.quantity) { toast.error('Elige la acción y las posiciones de los banners'); return }
     if (tipo === 'banner' && (!marcaSlug || marcaSlug === 'interno' || !Number.isInteger(banner.quantity) || banner.quantity < 1 || banner.quantity > 20)) { toast.error('Selecciona una marca y entre 1 y 20 banners'); return }
     if (tipo === 'interno' && !fechaEntrega) { toast.error('Falta la fecha de entrega de diseño'); return }
     if (agregarReunion && !reunionFecha) { toast.error('Falta la fecha de la reunión de entrega'); return }
@@ -1530,7 +1531,7 @@ function NuevaTareaModal({
 
           {/* 1 · Tipo */}
           <Seccion titulo="Tipo de diseño">
-            <div role="radiogroup" aria-label="Tipo de diseño" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 8 }}>
+            <div role="radiogroup" aria-label="Tipo de diseño" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(86px, 1fr))', gap: 8 }}>
               {TIPOS_DISENO.map((t) => {
                 const activo = tipo === t.id
                 return (
@@ -1552,14 +1553,13 @@ function NuevaTareaModal({
                       <t.Icon size={18} strokeWidth={2.2} />
                     </span>
                     <span style={{ fontSize: 13, fontWeight: 700, color: activo ? t.color : '#0f172a' }}>{t.label}</span>
-                    <span style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 500 }}>{t.id === 'banner' ? 'Web / portadas' : t.id === 'interno' ? 'No se publica' : 'Se publica'}</span>
+                    <span style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 500 }}>{t.id === 'banner' ? 'Banner web y más' : t.id === 'interno' ? 'No se publica' : 'Se publica'}</span>
                   </button>
                 )
               })}
             </div>
           </Seccion>
 
-          {tipo === 'banner' && <BannerConfigFields value={banner} onChange={setBanner}/>}
 
           <Seccion titulo="¿Este diseño tiene boceto?">
             <div className="flex gap-2" role="group" aria-label="¿Este diseño tiene boceto?">
@@ -1584,8 +1584,12 @@ function NuevaTareaModal({
                 style={{ ...campo, height: 'auto', minHeight: 76, padding: '10px 12px', resize: 'vertical', lineHeight: 1.45 }} />
             </Campo>
             <Campo label={esParaPublicar || tieneBoceto || tipo === 'banner' ? 'Marca' : 'Marca (opcional)'} requerido={esParaPublicar || tieneBoceto || tipo === 'banner'}>
-              <MarcaSelect marcas={marcas} value={marcaSlug} onChange={setMarcaSlug} />
+              <MarcaSelect marcas={marcas} value={marcaSlug} onChange={slug=>{
+                if (slug!==marcaSlug && banner.webPlan) setBanner({categoryId:banner.categoryId,quantity:0})
+                setMarcaSlug(slug)
+              }} />
             </Campo>
+            {tipo === 'banner' && <BannerConfigFields brand={marcaSlug} value={banner} onChange={setBanner}/>}
             {marcaSlug && marcaSlug !== 'interno' && marcas.length > 1 && (
               <div>
                 <button type="button" onClick={() => setVerMasMarcas((v) => !v)}
@@ -1733,10 +1737,10 @@ function NuevaTareaModal({
             style={{ height: 40, padding: '0 16px', fontSize: 14, fontWeight: 600, background: '#fff', color: '#475569', border: '1px solid #e2e8f0', borderRadius: 11, cursor: 'pointer', fontFamily: 'inherit' }}>
             Cancelar
           </button>
-          <button type="submit" disabled={submitting || !tipo}
+          <button type="submit" disabled={submitting || !tipo || (tipo==='banner' && !banner.quantity)}
             style={{ height: 40, padding: '0 20px', fontSize: 14, fontWeight: 700, color: '#fff', border: 'none', borderRadius: 11, fontFamily: 'inherit',
               background: 'linear-gradient(135deg,#7170ff,#ba41f7)', boxShadow: '0 8px 18px -8px rgba(113,112,255,0.8)',
-              cursor: submitting ? 'wait' : !tipo ? 'not-allowed' : 'pointer', opacity: submitting || !tipo ? 0.55 : 1 }}>
+              cursor: submitting ? 'wait' : !tipo ? 'not-allowed' : 'pointer', opacity: submitting || !tipo || (tipo==='banner' && !banner.quantity) ? 0.55 : 1 }}>
             {submitting ? 'Creando…' : tieneBoceto ? 'Crear y abrir boceto' : tipoInfo ? `Crear ${tipoInfo.label.toLowerCase()}` : 'Crear tarea'}
           </button>
         </div>

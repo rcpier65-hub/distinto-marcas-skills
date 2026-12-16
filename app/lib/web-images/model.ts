@@ -71,3 +71,50 @@ export function replaceHomeImages(tree:unknown,changes:{slot:string;value:ImageV
  if(!changes.length||new Set(changes.map(x=>x.slot)).size!==changes.length)throw Error('Posiciones de banners inválidas')
  return changes.reduce((next,change)=>replaceHomeImage(next,change.slot,change.value),structuredClone(tree))
 }
+
+// Fail closed on ambiguous widgets or missing/unsupported slides. Only this array
+// may change length. Other Elementor settings, galleries and images are untouched.
+export function homeCarousel(tree:unknown){
+ const slides=homeImages(tree).filter(x=>x.path.includes('.settings.carousel.'))
+ const path=slides[0]?.path.split('.settings.carousel.')[0]
+ if(!path)throw Error('No se encontró el carrusel de Inicio.')
+ const widget=atPath(tree,path.split('.')) as {widgetType?:string;settings?:{carousel?:unknown[]}}
+ const prefix=path+'.settings.carousel.'
+ if(widget.widgetType!=='image-carousel'||!Array.isArray(widget.settings?.carousel)||
+    widget.settings.carousel.length!==slides.length||
+    slides.some((slide,i)=>slide.path!==prefix+i||!Number.isSafeInteger(slide.image.id)||slide.image.id<=0)){
+  throw Error('El carrusel de Inicio cambió de estructura. Revisa sus imágenes antes de publicar.')
+ }
+ return {prefix,images:slides.map(s=>s.image)}
+}
+
+export type CarouselOperation='replace'|'insert'|'remove'
+export function orderSlides<T>(original:T[],positions:number[],values:T[],mode:CarouselOperation){
+ const result=original.slice()
+ if(!positions.length||values.length!==positions.length||positions.some((n,i)=>
+    !Number.isSafeInteger(n)||n<1||n<=(positions[i-1]??0)||n>original.length+(mode==='insert'?i+1:0)
+ ))throw Error('Posiciones de banners inválidas')
+ if(mode==='remove'){
+  for(const n of positions.slice().reverse())result.splice(n-1,1)
+ }else{
+  positions.forEach((n,i)=>result.splice(n-1,mode==='insert'?0:1,values[i]))
+ }
+ return result
+}
+
+export function changeCarousel(tree:unknown,changes:{slot:string;value:ImageValue}[],mode:CarouselOperation){
+ const {prefix,images}=homeCarousel(tree)
+ const positions=changes.map(({slot,value})=>{
+  const index=Number(slot.slice(prefix.length))
+  if(slot!==prefix+index||!Number.isSafeInteger(value?.id)||value.id<1||!imageUrl(value.url))throw Error('Posición o archivo de banner inválido.')
+  if(mode==='remove'&&images[index]?.id!==value.id)throw Error('La portada cambió. No se puede retirar este banner.')
+  return index+1
+ })
+ const copy=structuredClone(tree)
+ const slides=atPath(copy,prefix.slice(0,-1).split('.')) as ImageValue[]
+ const ordered=orderSlides(slides,positions,changes.map(({value})=>({id:value.id,url:value.url})),mode)
+ if(mode==='replace')return replaceHomeImages(tree,changes)
+ if(!ordered.length)throw Error('El carrusel no puede quedar vacío.')
+ slides.splice(0,slides.length,...ordered)
+ return copy
+}

@@ -1,16 +1,18 @@
 import 'server-only'
 import {randomUUID} from 'node:crypto'
 import {strategyDB,transaction} from '@/lib/estrategia/db'
-import {JDH_BRAND,driveLink,homeImages,orderedBannerTarget,type ImageTarget,type ImageValue} from './model'
-import {sourceFile,targets,invalidateTargets,type ImageActor} from './server'
-import {current,setHomeImages,uploadImage,ImageError} from './wordpress'
+import {JDH_BRAND,SITE,driveLink,type ImageTarget,type ImageValue} from './model'
+import {positionsFrom,webPlanSchema,type WebPlan} from '@/lib/diseno/banner-model'
+import {isDeepStrictEqual} from 'node:util'
+import {sourceFile,invalidateTargets,type ImageActor} from './server'
+import {readHome,readCarousel,setHomeImages,uploadImage,ImageError} from './wordpress'
 import {PUBLIC_CHECK_WARNING,type BannerBatch,type BannerPublishData} from './batch-model'
 import type {PoolClient} from 'pg'
 const BUCKET='web-image-changes'
 type Piece={id:string;position:number;drive_url:string|null;ready_at:string|null;version:string}
-type Task={id:string;nombre:string;quantity:number;estado_tarea:string;archived_at:string|null;destination:string;pieces:Piece[]}
+type Task={id:string;nombre:string;quantity:number;web_plan:WebPlan|null;estado_tarea:string;archived_at:string|null;destination:string;pieces:Piece[]}
 async function taskState(id:string,db:Pick<PoolClient,'query'>=strategyDB(),lock=false):Promise<Task>{
- const {rows}=await db.query(`select p.id,p.nombre,p.estado_tarea,p.archived_at,t.quantity,c.destination from publicaciones p join diseno_banner_tasks t on t.task_id=p.id join diseno_banner_categories c on c.id=t.category_id join marcas m on m.id=p.marca_id where p.id=$1 and p.marca_id=$2 and p.es_tarea_diseno and m.activa ${lock?'for update of p,t':''}`,[id,JDH_BRAND])
+ const {rows}=await db.query(`select p.id,p.nombre,p.estado_tarea,p.archived_at,t.quantity,t.web_plan,c.destination from publicaciones p join diseno_banner_tasks t on t.task_id=p.id join diseno_banner_categories c on c.id=t.category_id join marcas m on m.id=p.marca_id where p.id=$1 and p.marca_id=$2 and p.es_tarea_diseno and m.activa ${lock?'for update of p,t':''}`,[id,JDH_BRAND])
  if(!rows.length)throw new ImageError('Tarea web de JDH no encontrada.',404)
  const pieces=await db.query(`select id,position,drive_url,ready_at,updated_at::text version from diseno_banner_pieces where task_id=$1 order by position ${lock?'for update':''}`,[id])
  return {...rows[0],pieces:pieces.rows}
@@ -22,12 +24,20 @@ function reason(t:Task){
  if(t.pieces.some(p=>!p.ready_at||!p.drive_url||!driveLink(p.drive_url)||driveLink(p.drive_url)?.folder))return 'Guarda el archivo y marca Listo para usar en todos los banners.'
  return null
 }
+function getPlan(t:Task,count:number){
+ const plan=t.web_plan??{mode:'replace',count,positions:positionsFrom(1,t.quantity)}
+ if(!webPlanSchema.safeParse(plan).success||plan.positions.length!==t.quantity)
+  throw new ImageError('Las posiciones solicitadas no están disponibles en Inicio. Revisa la tarea en Diseño.',409)
+ if(plan.count!==count)
+  throw new ImageError(`La tarea se preparó para ${plan.count} banners y ahora hay ${count}. Revisa las posiciones en Diseño antes de publicar.`,409)
+ return plan
+}
 function assertReady(t:Task){const error=reason(t);if(error)throw new ImageError(error,409)}
 async function readBatch(a:ImageActor,id:string):Promise<BannerBatch|null>{
- const {rows}=await strategyDB().query(`select id,task_name,status,reply,created_at,updated_at,approved_at,preserved_positions from web_banner_batches where id=$1 and brand_id=$2 and ($3::boolean or user_id=$4)`,[id,JDH_BRAND,a.owner,a.user.id])
+ const {rows}=await strategyDB().query(`select id,task_name,status,reply,created_at,updated_at,approved_at,preserved_positions,carousel_plan from web_banner_batches where id=$1 and brand_id=$2 and ($3::boolean or user_id=$4)`,[id,JDH_BRAND,a.owner,a.user.id])
  if(!rows[0])return null
  const pieces=await strategyDB().query(`select id,target,asset_path,design_snapshot from web_image_requests where batch_id=$1 order by (design_snapshot->>'position')::int`,[id])
- const items=await Promise.all(pieces.rows.map(async p=>({id:p.id,position:p.design_snapshot.position,target:p.target,preview:p.asset_path?(await a.service.storage.from(BUCKET).createSignedUrl(p.asset_path,600)).data?.signedUrl??null:null})))
+ const items=await Promise.all(pieces.rows.map(async p=>({id:p.id,position:p.design_snapshot.destination??p.design_snapshot.position,target:p.target,preview:p.asset_path?(await a.service.storage.from(BUCKET).createSignedUrl(p.asset_path,600)).data?.signedUrl??null:null})))
  const row=rows[0],stalled=['processing','applying'].includes(row.status)&&Date.now()-Date.parse(row.updated_at)>300000
  return {...row,items,status:stalled?'uncertain':row.status,reply:stalled?'El proceso no pudo confirmarse. Pedro debe revisar antes de repetir.':row.reply}
 }
@@ -59,27 +69,25 @@ export async function prepareBanners(a:ImageActor,id:string,taskId:string){
  if(!fresh)return readBatch(a,id)
  const paths:string[]=[]
  try{
-  const list=await targets(true)
-  const mapped=t.pieces.map(p=>orderedBannerTarget(list,p.position))
-  if(mapped.some(p=>!p))throw new ImageError('La cantidad de banners no coincide con las posiciones disponibles en Inicio. Revisa el orden antes de publicar.',409)
-  const old=await current(mapped[0]!),images=homeImages(old.data)
-  const preserved=list.filter(p=>p.kind==='home'&&/^Portada de Inicio \d+$/.test(p.name)&&!mapped.some(m=>m!.key===p.key)).map(p=>Number(p.name.split(' ').at(-1)))
+  const {images,revision,prefix,homeId}=await readCarousel()
+  const plan=getPlan(t,images.length)
+  const preserved=positionsFrom(1,images.length+(plan.mode==='insert'?t.quantity:0)).filter(n=>!plan.positions.includes(n))
   // Sequential bounded preparation; no WordPress media or page writes here.
   for(let i=0;i<t.pieces.length;i++){
-   const p=t.pieces[i],target={...mapped[i]!},live=images.find(x=>x.path===target.slot)
-   if(!live)throw new ImageError('La web cambió de estructura. Actualiza la vista previa.',409)
-   target.image=live.image;target.revision=old.revision
+   const p=t.pieces[i],destination=plan.positions[i],slot=prefix+(destination-1)
+   const previous=plan.mode==='replace'?images[destination-1]:null
+   const target:ImageTarget={kind:'home',id:homeId,slot,key:`home:${homeId}:${slot}`,name:`Portada de Inicio ${destination}`,link:SITE,revision,image:previous??{id:0,url:''}}
    const source=await sourceFile(p.drive_url!);if(!source)throw new ImageError('Falta una foto del banner.')
    const requestId=randomUUID(),path=`${JDH_BRAND}/${a.user.id}/${requestId}.webp`
    const uploaded=await a.service.storage.from(BUCKET).upload(path,source.bytes,{contentType:'image/webp',upsert:false})
    if(uploaded.error)throw new ImageError('No se pudo preparar una de las fotos.',503)
    paths.push(path)
-   await strategyDB().query(`insert into web_image_requests(id,brand_id,user_id,prompt,status,target,before_value,asset_path,source_name,design_piece_id,design_snapshot,batch_id) values($1,$2,$3,$4,'processing',$5,$6,$7,$8,$9,$10,$11)`,[requestId,JDH_BRAND,a.user.id,`Banner ${p.position} · ${t.nombre}`,JSON.stringify(target),JSON.stringify(live.image),path,`Banner ${p.position}`,p.id,JSON.stringify({taskId,taskName:t.nombre,position:p.position,version:p.version}),id])
+   await strategyDB().query(`insert into web_image_requests(id,brand_id,user_id,prompt,status,target,before_value,asset_path,source_name,design_piece_id,design_snapshot,batch_id) values($1,$2,$3,$4,'processing',$5,$6,$7,$8,$9,$10,$11)`,[requestId,JDH_BRAND,a.user.id,`Banner ${destination} · ${t.nombre}`,JSON.stringify(target),previous?JSON.stringify(previous):null,path,`Banner ${destination}`,p.id,JSON.stringify({taskId,taskName:t.nombre,position:p.position,destination,version:p.version}),id])
   }
   await transaction(async db=>{
    const freshTask=await taskState(taskId,db,true);assertReady(freshTask)
-   if(freshTask.pieces.some((p,i)=>p.id!==t.pieces[i]?.id||p.version!==t.pieces[i]?.version))throw new ImageError('Un banner cambió durante la preparación. Prepara otra vista previa.',409)
-   await db.query(`update web_banner_batches set status='ready',reply=$2,expected_revision=$3,preserved_positions=$4,updated_at=now() where id=$1`,[id,`Revisa y aprueba los ${t.quantity} banners antes de publicarlos juntos.`,old.revision,preserved])
+   if(!isDeepStrictEqual(freshTask.web_plan,t.web_plan)||freshTask.pieces.some((p,i)=>p.id!==t.pieces[i]?.id||p.version!==t.pieces[i]?.version))throw new ImageError('Un banner cambió durante la preparación. Prepara otra vista previa.',409)
+   await db.query(`update web_banner_batches set status='ready',reply=$2,expected_revision=$3,preserved_positions=$4,carousel_plan=$5,updated_at=now() where id=$1`,[id,`Revisa el orden completo y aprueba la publicación en Inicio.`,revision,preserved,{...plan,before:images}])
    await db.query(`update web_image_requests set status='ready',updated_at=now() where batch_id=$1`,[id])
   })
  }catch(e){
@@ -109,19 +117,27 @@ export async function decideBanners(a:ImageActor,id:string,action:'apply'|'rever
   await db.query('BEGIN');inTransaction=true
   const children=(await db.query(`select * from web_image_requests where batch_id=$1 order by (design_snapshot->>'position')::int for update`,[id])).rows
   if(!children.length||children.some(c=>!c.target||!c.asset_path))throw new ImageError('Vista previa incompleta.',409)
+  const plan:BannerBatch['carousel_plan']=r.carousel_plan
+  if(plan&&(plan.positions.length!==children.length||children.some((c,i)=>c.design_snapshot.destination!==plan.positions[i]||!c.target.slot.endsWith('.settings.carousel.'+(plan.positions[i]-1)))))throw new ImageError('El orden cambió. Vuelve a preparar la vista previa.',409)
   if(action==='apply'){
    if(!r.task_id)throw new ImageError('La tarea ya no existe.',409)
    const t=await taskState(r.task_id,db,true);assertReady(t)
+   if(plan){
+    const {before,...snapshot}=plan
+    if(!isDeepStrictEqual(snapshot,getPlan(t,before.length)))throw new ImageError('El orden de la tarea cambió. Actualiza la vista previa.',409)
+    if(plan.mode==='insert'&&(await db.query("select 1 from web_banner_batches where task_id=$1 and status in ('applied','applying','uncertain') limit 1",[r.task_id])).rows.length)
+     throw new ImageError('Esta tarea ya se publicó o está en revisión. Comprueba Inicio para evitar banners duplicados.',409)
+   }else if(t.web_plan)throw new ImageError('Vuelve a preparar la vista previa para comprobar el orden.',409)
    if(children.length!==t.quantity||children.some((c,i)=>c.design_piece_id!==t.pieces[i]?.id||c.design_snapshot.version!==t.pieces[i]?.version))throw new ImageError('Los banners cambiaron en Diseño. Prepara otra vista previa para aprobar la versión actual.',409)
   }
   const expected=action==='apply'?r.expected_revision:r.after_revision
-  const live=await current(children[0].target)
+  const live=await readHome()
   if(live.revision!==expected)throw new ImageError('La web cambió desde esta vista previa. Actualízala para conservar los cambios.',409)
   // Persist the in-progress receipt separately while retaining locks on task/pieces.
   await strategyDB().query(`update web_banner_batches set status='applying',updated_at=now() where id=$1`,[id]);started=true
   const changes:{target:ImageTarget;value:ImageValue}[]=[]
   for(const c of children){
-   let value:ImageValue=c.before_value
+   let value:ImageValue=plan?.mode==='insert'?c.new_media:c.before_value
    if(action==='apply'){
     const asset=await a.service.storage.from(BUCKET).download(c.asset_path)
     if(asset.error||!asset.data)throw new ImageError('No se pudo leer una foto aprobada.',503)
@@ -130,10 +146,11 @@ export async function decideBanners(a:ImageActor,id:string,action:'apply'|'rever
    }
    changes.push({target:c.target,value})
   }
-  const after=await setHomeImages(changes,expected),status=action==='apply'?'applied':'reverted'
+  const operation=plan?.mode==='insert'?(action==='apply'?'insert':'remove'):'replace'
+  const after=await setHomeImages(changes,expected,operation,action==='revert'?r.expected_revision:undefined),status=action==='apply'?'applied':'reverted'
   const warning=after.visible?'':`WordPress ${action==='apply'?'guardó':'restauró'} los banners. ${PUBLIC_CHECK_WARNING}`
   await db.query(`update web_image_requests set status=$2,after_revision=$3,reply=$4,updated_at=now() where batch_id=$1`,[id,status,after.revision,warning||(action==='apply'?'Publicado con la tarea completa.':'Restaurado con la tarea completa.')])
-  await db.query(`update web_banner_batches set status=$2,after_revision=$3,reply=$4,approved_by=case when $5 then $6 else approved_by end,approved_at=case when $5 then now() else approved_at end,updated_at=now() where id=$1`,[id,status,after.revision,warning||(action==='apply'?`${children.length} banners publicados en la página web.`:'Se restauraron los banners anteriores.'),action==='apply',a.user.id])
+  await db.query(`update web_banner_batches set status=$2,after_revision=$3,reply=$4,approved_by=case when $5 then $6 else approved_by end,approved_at=case when $5 then now() else approved_at end,updated_at=now() where id=$1`,[id,status,after.revision,warning||(action==='apply'?(children.length===1?'Banner publicado en la página web.':`${children.length} banners publicados en la página web.`):'Se restauraron los banners anteriores.'),action==='apply',a.user.id])
   await db.query('COMMIT');inTransaction=false;invalidateTargets()
  }catch(e){
   if(inTransaction){await db.query('ROLLBACK');inTransaction=false}

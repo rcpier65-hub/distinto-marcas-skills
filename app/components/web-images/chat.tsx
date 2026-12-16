@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from 'next/link'
 import {BannerPublishButton} from '@/components/diseno/banner-publish'
-import {bannerPublication,type BannerPiece} from '@/lib/diseno/banner-model'
+import {bannerLabel,bannerPosition,bannerPublication,type BannerPiece} from '@/lib/diseno/banner-model'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ArrowUp,ExternalLink,ImagePlus,RefreshCw,Sparkles,Check,Undo2} from 'lucide-react'
 import {driveLink,orderedBannerTarget,type ImageTarget,type ImageRequest} from '@/lib/web-images/model'
@@ -19,7 +19,7 @@ export function ImageChat(){
  useEffect(()=>{let alive=true;api<Data>().then(d=>{if(alive)setData(d)}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[])
  useEffect(()=>{if(data?.messages.some(x=>['processing','applying'].includes(x.status))){const timer=setInterval(()=>void load(),5000);return()=>clearInterval(timer)}},[data?.messages,load])
  const piece=data?.banners.find(p=>p.id===pieceId)
- const destination=piece&&data?orderedBannerTarget(data.targets,piece.position):null
+ const destination=piece&&data&&piece.web_plan?.mode!=='insert'?orderedBannerTarget(data.targets,bannerPosition(piece)):null
  const current=mode==='tasks'?destination:data?.targets.find(x=>x.key===target)
  const shown=data?.targets.filter(t=>!search||t.name.toLowerCase().includes(search.toLowerCase()))??[]
  async function send(){
@@ -46,7 +46,7 @@ export function ImageChat(){
      <label htmlFor="design-task" className="block text-xs text-slate-500">Tarea de Diseño · JDH Outdoor</label>
      <select id="design-task" value={piece?.task_id??''} onChange={e=>{setPieceId(data?.banners.find(p=>p.task_id===e.target.value)?.id??'');setPrompt('')}} className="w-full rounded-xl border border-violet-200 bg-white p-3 text-sm"><option value="">Seleccionar tarea…</option>{Array.from(new Map((data?.banners??[]).map(p=>[p.task_id,p.task_name])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
      {data&&!data.banners.length&&<p className="text-sm text-slate-500">Aún no hay tareas de banners web de JDH. Crea una en Diseño o abre una tarea existente y pulsa «Organizar esta tarea como banners».</p>}
-     {piece&&<><p className="text-xs text-slate-500">Todos los banners de esta tarea se publican juntos, en el orden guardado en Diseño.</p><ol className="space-y-2">{data?.banners.filter(p=>p.task_id===piece.task_id).map(p=><li key={p.id} className="flex justify-between rounded-xl bg-violet-50 p-3 text-xs"><span className="font-medium">Banner {p.position}</span><span>{p.ready_at?'Listo':'En diseño'} · {bannerPublication(p)}</span></li>)}</ol><BannerPublishButton taskId={piece.task_id} label="Ver banners y publicar"/><Link href={`/diseno/${piece.task_id}`} className="inline-flex items-center gap-1 text-xs text-violet-700">Abrir tarea y archivos <ExternalLink size={13}/></Link></>}
+     {piece&&<><p className="text-xs text-slate-500">Todos los banners de esta tarea se publican juntos, en el orden guardado en Diseño.</p><ol className="space-y-2">{data?.banners.filter(p=>p.task_id===piece.task_id).map(p=><li key={p.id} className="flex justify-between rounded-xl bg-violet-50 p-3 text-xs"><span className="font-medium">{bannerLabel(p)}</span><span>{p.ready_at?'Listo':'En diseño'} · {bannerPublication(p)}</span></li>)}</ol><BannerPublishButton taskId={piece.task_id} label="Ver banners y publicar"/><Link href={`/diseno/${piece.task_id}`} className="inline-flex items-center gap-1 text-xs text-violet-700">Abrir tarea y archivos <ExternalLink size={13}/></Link></>}
      <Link href="/diseno" className="block text-sm font-medium text-violet-700">Ir a Diseño →</Link>
     </div>:<>
     <label className="text-xs text-slate-500" htmlFor="image-search">Buscar producto o sección</label><input id="image-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Ej. Dinamic o Inicio" className="mb-3 mt-1 w-full rounded-xl border border-violet-100 bg-white p-3 text-sm"/>
