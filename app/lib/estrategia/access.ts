@@ -25,6 +25,11 @@ export async function actor(req?: Request) {
   }
   const user = await getUser();
   if (!user) throw new StrategyError("Inicia sesión para continuar", 401);
+  return actorForUser(user);
+}
+// Mismos permisos que actor(), para quien ya está identificado por otra vía (p. ej. el
+// agente del chat, que llega con una firma de la app y no con la cookie del navegador).
+export async function actorForUser(user: { id: string; email?: string | null }) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const service = createServiceClient() as any;
   const { member, access, permisos } = await loadTaskAccess(service, user.id);

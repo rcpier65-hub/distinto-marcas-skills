@@ -30,6 +30,7 @@ export async function updateSession(request: NextRequest) {
     p === '/api/integraciones/crecefacil-agenda' || // narrow HMAC-authenticated booking bridge
     p === '/api/version' ||
     p.startsWith('/api/ads/automation/media/') || // video de un job autorizado, HMAC + vencimiento propios
+    p === '/api/agente/mcp' ||   // herramientas del agente del chat: firma HMAC propia por respuesta, 12 min
     p.startsWith('/api/cron') ||
     p.startsWith('/api/v1') ||
     p.startsWith('/api/render-grilla') ||

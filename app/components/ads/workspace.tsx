@@ -52,7 +52,7 @@ import {
   TestWorkflow,
 } from "./insights";
 import "./workspace.css";
-import { ChatAnswer } from "./chat-answer";
+import { AgenteChat } from "@/components/agente/agente-chat";
 import "./insights.css";
 import { AdsReport } from "./report";
 import { AutomationControl } from "./automation";
@@ -1060,14 +1060,47 @@ function BrandWorkspace({
           }}
         />
       )}
-      <AgentChat
-        w={w}
-        slug={slug}
-        brandName={brandName}
-        range={range}
-        campaignId={selectedId}
-        contextLoading={loading}
-        onRefresh={() => reload()}
+      <AgenteChat
+        key={slug}
+        modulo="ads"
+        marca={slug}
+        titulo="Asistente Ads"
+        subtitulo={brandName}
+        moneda={c}
+        placeholder="Escribe al asistente de Ads…"
+        sugerencias={[
+          "¿Qué anuncios debo revisar?",
+          "Compara este mes con el anterior",
+          "Prepara una prueba con mis videos aprobados",
+        ]}
+        contexto={() => ({
+          pantalla: "Ads",
+          pestana: tab,
+          desde: range.since,
+          hasta: range.until,
+          campana: campaign ? { id: campaign.id, nombre: campaign.name } : "Todas las campañas",
+          moneda: c,
+        })}
+        onIr={(x) => {
+          const pest = typeof x.pestana === "string" ? (x.pestana === "automatizacion" ? "reglas" : x.pestana) : null;
+          let hizo = false;
+          if (pest && ["resumen", "contenidos", "campanas", "reglas", "actividad", "reporte"].includes(pest)) {
+            setTab(pest);
+            history.replaceState(null, "", `/ads?marca=${encodeURIComponent(slug)}&vista=${pest}`);
+            hizo = true;
+          }
+          const iso = /^\d{4}-\d{2}-\d{2}$/;
+          if (typeof x.desde === "string" && typeof x.hasta === "string" && iso.test(x.desde) && iso.test(x.hasta) && x.desde <= x.hasta) {
+            setRange({ since: x.desde, until: x.hasta });
+            hizo = true;
+          }
+          if (typeof x.campana === "string" && (x.campana === "" || campaignList.some((k) => k.id === x.campana))) {
+            setCampaignId(x.campana);
+            setDecisions(null);
+            hizo = true;
+          }
+          return hizo;
+        }}
       />
     </>
   );
@@ -1428,324 +1461,5 @@ function Upload({
         </form>
       </section>
     </div>
-  );
-}
-function AgentChat({
-  w,
-  slug,
-  brandName,
-  range,
-  campaignId,
-  contextLoading,
-  onRefresh,
-}: {
-  w: Workspace | null;
-  slug: string;
-  brandName: string;
-  range: Range;
-  campaignId: string;
-  contextLoading: boolean;
-  onRefresh: () => unknown;
-}) {
-  const hydrated = useSyncExternalStore(
-    subscribeToClient,
-    clientReady,
-    serverNotReady,
-  );
-  const [expanded, setExpanded] = useState(false);
-  const [reading, setReading] = useState(false);
-  const [prompt, setPrompt] = useState("");
-  const [pendingPrompt, setPendingPrompt] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [elapsed, setElapsed] = useState(0);
-  const [localHistory, setLocalHistory] = useState<Workspace["chat"]>([]);
-  const frame = useRef<HTMLElement>(null);
-  const log = useRef<HTMLDivElement>(null);
-  const resume = useRef<{ id: string; top: number } | null>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const startedAt = useRef(0);
-  const byId = new Map((w?.chat || []).map((m) => [m.id, m]));
-  localHistory.forEach((m) => byId.set(m.id, m));
-  const history = [...byId.values()].filter(
-    (m) => !(busy && m.state === "pending"),
-  );
-  const latest = history.at(-1);
-  const elapsedLabel = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
-
-  useEffect(() => {
-    const fit = () => {
-      const view = window.visualViewport;
-      const height = view?.height || window.innerHeight;
-      const keyboard = Math.max(
-        0,
-        window.innerHeight - height - (view?.offsetTop || 0),
-      );
-      frame.current?.style.setProperty("--ads-visible-height", `${height}px`);
-      frame.current?.style.setProperty(
-        "--ads-keyboard-offset",
-        `${keyboard}px`,
-      );
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    window.visualViewport?.addEventListener("resize", fit);
-    window.visualViewport?.addEventListener("scroll", fit);
-    return () => {
-      window.removeEventListener("resize", fit);
-      window.visualViewport?.removeEventListener("resize", fit);
-      window.visualViewport?.removeEventListener("scroll", fit);
-    };
-  }, []);
-  useEffect(() => {
-    if (!input.current) return;
-    input.current.style.height = "auto";
-    input.current.style.height = `${Math.min(input.current.scrollHeight, 100)}px`;
-  }, [prompt]);
-  useLayoutEffect(() => {
-    const viewport = log.current;
-    if (!viewport || !expanded) return;
-    const saved = resume.current;
-    resume.current = null;
-    const answer = viewport.lastElementChild?.querySelector(".ads-answer");
-    if (busy || error || !answer) {
-      viewport.scrollTop = viewport.scrollHeight;
-    } else if (saved && saved.id === latest?.id) {
-      viewport.scrollTop = saved.top;
-    } else {
-      // Start at the first line of a long reply. Short replies naturally clamp to the end.
-      viewport.scrollTop +=
-        answer.getBoundingClientRect().top -
-        viewport.getBoundingClientRect().top -
-        20;
-    }
-  }, [expanded, busy, error, latest?.id, latest?.answer]);
-  useEffect(() => {
-    if (!busy) return;
-    const timer = setInterval(
-      () => setElapsed(Math.floor((Date.now() - startedAt.current) / 1000)),
-      1000,
-    );
-    return () => clearInterval(timer);
-  }, [busy]);
-  function minimize() {
-    if (log.current && latest?.answer && !busy && !error)
-      resume.current = { id: latest.id, top: log.current.scrollTop };
-    setExpanded(false);
-    input.current?.focus({ preventScroll: true });
-  }
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    if (busy || !w?.agentReady || !prompt.trim()) return;
-    const message = prompt.trim();
-    setExpanded(true);
-    setPendingPrompt(message);
-    setPrompt("");
-    setBusy(true);
-    setError("");
-    setElapsed(0);
-    startedAt.current = Date.now();
-    try {
-      const d = await fetch("/api/ads/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          marca: slug,
-          prompt: message,
-          range,
-          campaignId,
-        }),
-      }).then(json);
-      setLocalHistory((old) => [...old, d.message]);
-      void onRefresh();
-    } catch (e) {
-      setPrompt(message);
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-      setPendingPrompt("");
-    }
-  }
-  return (
-    <aside
-      ref={frame}
-      className={`ads-assistant ${expanded ? "is-expanded" : ""}`}
-      role="region"
-      aria-label={`Asistente Ads · ${brandName}`}
-      data-busy={busy}
-      data-reading={reading}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && expanded) {
-          e.stopPropagation();
-          minimize();
-        }
-      }}
-    >
-      <section
-        id="ads-assistant-conversation"
-        className="ads-assistant-panel"
-        hidden={!expanded}
-        aria-label="Conversación de Ads"
-      >
-        <header className="ads-assistant-header">
-          <span className="ads-agent-icon">
-            <MessageSquare size={18} />
-          </span>
-          <div>
-            <strong>{brandName}</strong>
-            <small>Asistente Ads · Modo análisis</small>
-          </div>
-          <button
-            type="button"
-            aria-label={reading ? "Restaurar tamaño" : "Ampliar conversación"}
-            title={reading ? "Restaurar tamaño" : "Ampliar conversación"}
-            onClick={() => setReading((value) => !value)}
-          >
-            {reading ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </button>
-          <button
-            type="button"
-            aria-label="Minimizar conversación"
-            title="Minimizar conversación"
-            onClick={minimize}
-          >
-            <Minus size={18} />
-          </button>
-        </header>
-        <div
-          className="ads-assistant-log"
-          ref={log}
-          role="log"
-          aria-label="Mensajes de Ads"
-        >
-          {history.length === 0 && !busy && (
-            <div className="ads-agent-welcome">
-              <h3>Conversemos sobre tus anuncios.</h3>
-              <p>
-                Escribe abajo y sigue viendo el panel. Aquí aparecerán la
-                respuesta y el estado de tu consulta.
-              </p>
-            </div>
-          )}
-          {!w && (
-            <p className="ads-muted">
-              {contextLoading
-                ? "Preparando el contexto de esta marca…"
-                : "No se pudo cargar el contexto. Actualiza el panel para volver a intentar."}
-            </p>
-          )}
-          {w && !w.agentReady && (
-            <p className="ads-alert">
-              El asistente no está conectado. Tu borrador se conserva aquí.
-            </p>
-          )}
-          {history.map((m) => (
-            <div key={m.id} className="ads-turn">
-              <div className="ads-message user">{m.prompt}</div>
-              {m.answer ? (
-                <ChatAnswer text={m.answer} />
-              ) : (
-                <p className="ads-muted">
-                  {m.state === "pending"
-                    ? "Respuesta en proceso…"
-                    : "No se completó esta respuesta."}
-                </p>
-              )}
-            </div>
-          ))}
-          {busy && (
-            <>
-              <div className="ads-message user">{pendingPrompt}</div>
-              <div className="ads-assistant-working" role="status">
-                <RefreshCw size={15} className="ads-spin" />
-                <span>Claude está revisando esta marca…</span>
-                <time aria-hidden="true">{elapsedLabel}</time>
-              </div>
-            </>
-          )}
-          {error && (
-            <p role="alert" className="ads-alert">
-              {error}
-            </p>
-          )}
-        </div>
-        {history.length === 0 && !busy && (
-          <div className="ads-assistant-suggestions">
-            {[
-              "¿Qué anuncios debo revisar?",
-              "Prepara una prueba con mis videos aprobados",
-            ].map((p) => (
-              <button
-                type="button"
-                key={p}
-                onClick={() => {
-                  setPrompt(p);
-                  input.current?.focus();
-                }}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-      <form
-        className="ads-assistant-composer"
-        onSubmit={send}
-        aria-label="Escribir al asistente Ads"
-      >
-        <button
-          type="button"
-          className="ads-assistant-toggle"
-          aria-label={expanded ? "Minimizar conversación" : "Ver conversación"}
-          aria-expanded={expanded}
-          aria-controls="ads-assistant-conversation"
-          title={
-            expanded
-              ? "Minimizar conversación"
-              : `Ver conversación · ${brandName}`
-          }
-          onClick={() => (expanded ? minimize() : setExpanded(true))}
-        >
-          {expanded ? <ChevronDown size={21} /> : <MessageSquare size={21} />}
-        </button>
-        <textarea
-          ref={input}
-          aria-label="Mensaje al asistente"
-          placeholder={
-            busy ? "Claude está respondiendo…" : "Escribe al asistente de Ads…"
-          }
-          title={`Mensaje para ${brandName}`}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          maxLength={3000}
-          rows={1}
-          disabled={!hydrated || busy}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              e.currentTarget.form?.requestSubmit();
-            }
-          }}
-        />
-        <button
-          type="submit"
-          className="ads-assistant-send"
-          aria-label={busy ? "Preparando respuesta" : "Enviar mensaje"}
-          title={busy ? "Preparando respuesta" : "Enviar mensaje"}
-          disabled={busy || !w?.agentReady || !prompt.trim()}
-        >
-          {busy ? (
-            <RefreshCw size={19} className="ads-spin" />
-          ) : (
-            <ArrowUp size={21} />
-          )}
-        </button>
-      </form>
-    </aside>
   );
 }

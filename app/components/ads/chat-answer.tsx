@@ -116,7 +116,7 @@ function renderToken(token: Token): ReactNode {
   }
 }
 
-function formatAnswer(text: string) {
+export function formatAnswer(text: string) {
   try {
     return renderTokens(marked.lexer(text, { gfm: true, breaks: true }));
   } catch {
