@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- Meta CDN thumbnails expire and require their original URLs. */
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useCallback,
@@ -25,6 +26,8 @@ import {
   Activity,
   LayoutGrid,
   Megaphone,
+  Maximize2,
+  Minimize2,
   Minus,
   FileText,
 } from "lucide-react";
@@ -49,6 +52,7 @@ import {
   TestWorkflow,
 } from "./insights";
 import "./workspace.css";
+import { ChatAnswer } from "./chat-answer";
 import "./insights.css";
 import { AdsReport } from "./report";
 import { AutomationControl } from "./automation";
@@ -1449,6 +1453,7 @@ function AgentChat({
     serverNotReady,
   );
   const [expanded, setExpanded] = useState(false);
+  const [reading, setReading] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [pendingPrompt, setPendingPrompt] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1457,6 +1462,7 @@ function AgentChat({
   const [localHistory, setLocalHistory] = useState<Workspace["chat"]>([]);
   const frame = useRef<HTMLElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  const resume = useRef<{ id: string; top: number } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const startedAt = useRef(0);
   const byId = new Map((w?.chat || []).map((m) => [m.id, m]));
@@ -1464,6 +1470,7 @@ function AgentChat({
   const history = [...byId.values()].filter(
     (m) => !(busy && m.state === "pending"),
   );
+  const latest = history.at(-1);
   const elapsedLabel = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
 
   useEffect(() => {
@@ -1495,10 +1502,24 @@ function AgentChat({
     input.current.style.height = "auto";
     input.current.style.height = `${Math.min(input.current.scrollHeight, 100)}px`;
   }, [prompt]);
-  useEffect(() => {
-    if (log.current && expanded)
-      log.current.scrollTop = log.current.scrollHeight;
-  }, [history.length, busy, expanded]);
+  useLayoutEffect(() => {
+    const viewport = log.current;
+    if (!viewport || !expanded) return;
+    const saved = resume.current;
+    resume.current = null;
+    const answer = viewport.lastElementChild?.querySelector(".ads-answer");
+    if (busy || error || !answer) {
+      viewport.scrollTop = viewport.scrollHeight;
+    } else if (saved && saved.id === latest?.id) {
+      viewport.scrollTop = saved.top;
+    } else {
+      // Start at the first line of a long reply. Short replies naturally clamp to the end.
+      viewport.scrollTop +=
+        answer.getBoundingClientRect().top -
+        viewport.getBoundingClientRect().top -
+        20;
+    }
+  }, [expanded, busy, error, latest?.id, latest?.answer]);
   useEffect(() => {
     if (!busy) return;
     const timer = setInterval(
@@ -1508,6 +1529,8 @@ function AgentChat({
     return () => clearInterval(timer);
   }, [busy]);
   function minimize() {
+    if (log.current && latest?.answer && !busy && !error)
+      resume.current = { id: latest.id, top: log.current.scrollTop };
     setExpanded(false);
     input.current?.focus({ preventScroll: true });
   }
@@ -1550,6 +1573,7 @@ function AgentChat({
       role="region"
       aria-label={`Asistente Ads · ${brandName}`}
       data-busy={busy}
+      data-reading={reading}
       onKeyDown={(e) => {
         if (e.key === "Escape" && expanded) {
           e.stopPropagation();
@@ -1573,6 +1597,14 @@ function AgentChat({
           </div>
           <button
             type="button"
+            aria-label={reading ? "Restaurar tamaño" : "Ampliar conversación"}
+            title={reading ? "Restaurar tamaño" : "Ampliar conversación"}
+            onClick={() => setReading((value) => !value)}
+          >
+            {reading ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+          <button
+            type="button"
             aria-label="Minimizar conversación"
             title="Minimizar conversación"
             onClick={minimize}
@@ -1580,7 +1612,12 @@ function AgentChat({
             <Minus size={18} />
           </button>
         </header>
-        <div className="ads-assistant-log" ref={log}>
+        <div
+          className="ads-assistant-log"
+          ref={log}
+          role="log"
+          aria-label="Mensajes de Ads"
+        >
           {history.length === 0 && !busy && (
             <div className="ads-agent-welcome">
               <h3>Conversemos sobre tus anuncios.</h3>
@@ -1603,14 +1640,17 @@ function AgentChat({
             </p>
           )}
           {history.map((m) => (
-            <div key={m.id}>
+            <div key={m.id} className="ads-turn">
               <div className="ads-message user">{m.prompt}</div>
-              <div className="ads-message">
-                {m.answer ||
-                  (m.state === "pending"
+              {m.answer ? (
+                <ChatAnswer text={m.answer} />
+              ) : (
+                <p className="ads-muted">
+                  {m.state === "pending"
                     ? "Respuesta en proceso…"
-                    : "No se completó esta respuesta.")}
-              </div>
+                    : "No se completó esta respuesta."}
+                </p>
+              )}
             </div>
           ))}
           {busy && (
