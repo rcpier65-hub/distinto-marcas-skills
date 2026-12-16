@@ -1,6 +1,4 @@
 import 'server-only'
-import {pricePayload,priceAnswer} from '@/lib/web-prices/assistant'
-import type {CatalogItem} from '@/lib/web-prices/model'
 import {isWebAssistantOwner} from './access'
 import {createHash} from 'node:crypto'
 import type {SupabaseClient} from '@supabase/supabase-js'
@@ -37,7 +35,7 @@ export function checkOrigin(req:Request) {
   catch {throw new WebAssistantError('origin',403)}
 }
 function db() {return createServiceClient() as unknown as SupabaseClient}
-function checkDB(error:{message:string}|null) {
+export function checkDB(error:{message:string}|null) {
   if (!error) return
   const known=Object.keys(messages).find(k=>error.message===k)
   throw new WebAssistantError(known ?? 'unavailable',known ? 409 : 503)
@@ -81,7 +79,7 @@ export async function loadPilot(a:WebActor):Promise<PilotState> {
     requestLimit:REQUEST_TOKENS,requests:((history.data??[]) as RequestRow[]).map(r=>r.status==='processing'&&Date.now()-Date.parse(r.created_at)>120000?{...r,status:'uncertain'}:r)}
 }
 
-export async function sendMessage(a:WebActor, id:string, prompt:string, parentId:string|null, priceCatalog?:CatalogItem[]) {
+export async function sendMessage(a:WebActor, id:string, prompt:string, parentId:string|null) {
   const hash=createHash('sha256').update(JSON.stringify({prompt,parentId})).digest('hex')
   const existing=await a.service.from('web_assistant_requests').select('brand_id,user_id,payload_hash').eq('id',id).maybeSingle()
   checkDB(existing.error)
@@ -97,8 +95,8 @@ export async function sendMessage(a:WebActor, id:string, prompt:string, parentId
     history.push({prompt:prev.data.prompt,result:prev.data.result})
   }
   const before=draftSchema.parse(a.config.draft)
-  let prepared:ReturnType<typeof buildPayload | typeof pricePayload>
-  try {prepared=priceCatalog?pricePayload(prompt,priceCatalog):buildPayload(a.brand.nombre,before,prompt,history)} catch {throw new WebAssistantError('context_limit')}
+  let prepared:ReturnType<typeof buildPayload>
+  try {prepared=buildPayload(a.brand.nombre,before,prompt,history)} catch {throw new WebAssistantError('context_limit')}
   const key=await getOpenAIApiKey()
   if(!key) throw new WebAssistantError('no_key',503)
   const reserved=await a.service.rpc('web_assistant_reserve',{
@@ -127,7 +125,7 @@ export async function sendMessage(a:WebActor, id:string, prompt:string, parentId
       if(body.status==='completed') {
         const content=(body.output??[]).flatMap((item:{type:string;content?:{type:string;text?:string}[]})=>item.type==='message'?item.content??[]:[])
         const text=content.filter((c:{type:string})=>c.type==='output_text').map((c:{text?:string})=>c.text??'').join('')
-        result=priceCatalog?priceAnswer(JSON.parse(text),prompt,priceCatalog):validateAnswer(JSON.parse(text),before)
+        result=validateAnswer(JSON.parse(text),before)
         status='ready';errorCode=null
       } else errorCode='incomplete_response'
     }

@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { checkOrigin, sendMessage, publicError, WebAssistantError } from '@/lib/web-assistant/server'
+import { checkOrigin, publicError, WebAssistantError } from '@/lib/web-assistant/server'
+import { suggestPrices } from '@/lib/web-prices/assistant'
 import { PriceError } from '@/lib/web-prices/model'
 import { priceActor, prepare, decidePrice, history, requestReview } from '@/lib/web-prices/server'
 import { products } from '@/lib/web-prices/woocommerce'
@@ -73,7 +74,7 @@ export async function POST(req: Request) {
       return json({ ok: true })
     }
     if (b.action === 'interpret') {
-      await sendMessage(a, b.id, b.text, null, await products())
+      await suggestPrices(a, b.id, b.text, await products())
       const { data } = await a.service
         .from('web_assistant_requests')
         .select('result')

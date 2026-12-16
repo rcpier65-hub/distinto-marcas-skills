@@ -556,7 +556,8 @@ export default function Maintenance({
             {ignored.length > 0 && (
               <details className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
                 <summary className="cursor-pointer">
-                  {ignored.length} líneas sin precio reconocido · Revisar
+                  {ignored.length}{' '}
+                  {ignored.length === 1 ? 'línea sin precio reconocido' : 'líneas sin precio reconocido'} · Revisar
                 </summary>
                 <div className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap">{ignored.join('\n')}</div>
               </details>
@@ -673,7 +674,7 @@ export default function Maintenance({
                 onClick={() => void run(ai, 'Interpretando el mensaje…')}
               >
                 <Sparkles size={15} />
-                Interpretar mensaje con IA
+                Interpretar mensaje con Claude
               </button>
             )}
             {step === 'other' && (
