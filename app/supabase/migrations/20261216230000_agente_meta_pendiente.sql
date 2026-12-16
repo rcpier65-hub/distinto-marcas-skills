@@ -17,3 +17,14 @@ CREATE TABLE IF NOT EXISTS agente_meta_pendiente (
 CREATE INDEX IF NOT EXISTS agente_meta_pendiente_conv ON agente_meta_pendiente (conversacion_id, codigo);
 ALTER TABLE agente_meta_pendiente ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON agente_meta_pendiente FROM anon, authenticated;
+
+-- Objetos de Meta (campañas, conjuntos, anuncios, creativos) que el asistente creó para una marca,
+-- para reconocerlos aunque sigan en borrador y Meta aún no los muestre.
+CREATE TABLE IF NOT EXISTS agente_meta_objeto (
+  marca_id uuid NOT NULL REFERENCES marcas(id) ON DELETE CASCADE,
+  objeto_id text NOT NULL CHECK (objeto_id ~ '^[0-9]{5,25}$'),
+  creado timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (marca_id, objeto_id)
+);
+ALTER TABLE agente_meta_objeto ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON agente_meta_objeto FROM anon, authenticated;

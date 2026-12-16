@@ -27,10 +27,11 @@ const CREAR = new Set([
   "ads_creative_create_image_variations",
   "ads_creative_update",
   "ads_creative_update_image_elements",
-  "ads_create_custom_audience",
-  "ads_update_custom_audience",
 ]);
 const APROBAR = new Set([
+  // Los públicos pueden llevar listas de clientes: siempre con aprobación.
+  "ads_create_custom_audience",
+  "ads_update_custom_audience",
   "ads_activate_entity",
   "ads_boost_ig_post",
   "ads_creative_delete",
@@ -61,8 +62,8 @@ export function clasificar(tool: string, args: Record<string, unknown> = {}): Cl
   if (tool.startsWith("ads_get_") || tool.startsWith("ads_insights_") || LEER_EXACTAS.has(tool)) return "leer";
   if (/^ads_catalog_(list|get)_/.test(tool) || /^ads_catalog_event_source_get/.test(tool)) return "leer";
   if (tool === "ads_update_entity") {
-    // Ver qué se perdería al descartar un borrador no borra nada; confirmarlo sí.
-    if (args.discard_draft_changes === true) return args.confirmation_token ? "aprobar" : "leer";
+    // Ver qué se perdería al descartar un borrador no borra nada (solo Pedro); confirmarlo sí.
+    if (args.discard_draft_changes === true) return args.confirmation_token || args.fields != null ? "aprobar" : "crear";
     const f = campos(args);
     if (!f) return "aprobar";
     const claves = Object.keys(f);
@@ -88,4 +89,31 @@ export function codigoAprobacion(bytes: Uint8Array) {
 export function apruebaCodigo(texto: string, codigo: string) {
   const t = texto.trim().toUpperCase().replace(/\s+/g, " ");
   return t === `APROBAR ${codigo}` || t.startsWith(`APROBAR ${codigo} `) || t.startsWith(`APROBAR ${codigo}.`);
+}
+
+// IDs que un pedido toca, para comprobar que sean de la cuenta (y página/Instagram) de la marca.
+// Revisa también los JSON escritos como texto (creativos, segmentación).
+const OBJETO = /^(entity_id|object_ids|campaign_id|adset_id|ad_set_id|ad_id|creative_id|source_campaign_id|destination_parent_id|custom_audience_id|audience_id)$/;
+const IDENTIDAD = /^(page_id|instagram_user_id|instagram_actor_id|instagram_account_id)$/;
+export function idsReferidos(args: unknown) {
+  const objetos = new Set<string>(), identidades = new Set<string>();
+  const ver = (v: unknown, clave: string, prof: number) => {
+    if (prof > 12 || v == null) return;
+    if (typeof v === "string") {
+      const t = v.trim();
+      if ((t.startsWith("{") || t.startsWith("[")) && t.length < 200000) {
+        try { return ver(JSON.parse(t), clave, prof + 1); } catch { /* texto normal */ }
+      }
+      if (/^\d{5,25}$/.test(t)) {
+        if (OBJETO.test(clave)) objetos.add(t);
+        if (IDENTIDAD.test(clave)) identidades.add(t);
+      }
+      return;
+    }
+    if (typeof v === "number" && Number.isInteger(v)) return ver(String(v), clave, prof);
+    if (Array.isArray(v)) return v.forEach((x) => ver(x, clave, prof + 1));
+    if (typeof v === "object") for (const [k, x] of Object.entries(v as Record<string, unknown>)) ver(x, k, prof + 1);
+  };
+  ver(args, "", 0);
+  return { objetos: [...objetos], identidades: [...identidades] };
 }

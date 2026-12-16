@@ -5,7 +5,9 @@ import { brandAccess, StrategyError } from "@/lib/estrategia/access";
 import { strategyDB } from "@/lib/estrategia/db";
 import { withAdsMcp, inventory } from "@/lib/meta-mcp/server";
 import { executionPermission } from "@/lib/ads/automation";
-import { clasificar, codigoAprobacion, apruebaCodigo } from "./meta-politica";
+import { clasificar, codigoAprobacion, apruebaCodigo, idsReferidos } from "./meta-politica";
+import { graph } from "@/lib/ads/meta";
+import { metaAccessToken } from "@/lib/meta-mcp/server";
 import type { Ctx } from "./herramientas";
 
 // Puente del asistente de Ads con el MCP oficial de Meta, SIEMPRE dentro de la cuenta publicitaria
@@ -23,14 +25,56 @@ async function herramientasMeta() {
 async function cuentaDeMarca(ctx: Ctx) {
   if (!ctx.f.s || !ctx.f.b) throw new StrategyError("Esta conversación no tiene marca.");
   const b = await brandAccess(ctx.a, ctx.f.s);
-  const { rows } = await strategyDB().query<{ ad_account_id: string | null }>(
-    "SELECT ad_account_id FROM meta_brand_accounts WHERE marca_id=$1",
+  const { rows } = await strategyDB().query<{ ad_account_id: string | null; facebook_page_id: string | null; instagram_user_id: string | null }>(
+    "SELECT ad_account_id,facebook_page_id,instagram_user_id FROM meta_brand_accounts WHERE marca_id=$1",
     [b.id],
   );
   const cuenta = String(rows[0]?.ad_account_id || "").replace(/^act_/, "");
   if (!/^\d+$/.test(cuenta))
     throw new StrategyError("Esta marca no tiene cuenta publicitaria de Meta asignada. Se asigna en Métricas de la marca.", 409);
-  return { marca: b, cuenta };
+  const identidades = [rows[0]?.facebook_page_id, rows[0]?.instagram_user_id].filter(Boolean).map(String);
+  return { marca: b, cuenta, identidades };
+}
+
+// Todo ID que se toque debe ser de la cuenta de la marca: lo creó el asistente para esta marca
+// o Meta confirma su account_id. Páginas e Instagram: solo los asignados a la marca.
+async function comprobarIds(marcaId: string, cuenta: string, identidadesMarca: string[], args: unknown) {
+  const { objetos, identidades } = idsReferidos(args);
+  for (const id of identidades)
+    if (!identidadesMarca.includes(id))
+      throw new StrategyError("Esa página o Instagram no es el asignado a esta marca. Revísalo en Métricas de la marca.", 403);
+  const pendientes = objetos.filter((id) => id !== cuenta);
+  if (!pendientes.length) return;
+  const propios = await strategyDB().query<{ objeto_id: string }>(
+    "SELECT objeto_id FROM agente_meta_objeto WHERE marca_id=$1 AND objeto_id=ANY($2)",
+    [marcaId, pendientes],
+  );
+  const conocidos = new Set(propios.rows.map((r) => r.objeto_id));
+  const token = await metaAccessToken();
+  for (const id of pendientes) {
+    if (conocidos.has(id)) continue;
+    const r = await graph(id, { fields: "account_id" }, token).catch(() => null);
+    if (String(r?.account_id || "").replace(/^act_/, "") !== cuenta)
+      throw new StrategyError(`No pude confirmar que ${id} sea de la cuenta publicitaria de esta marca, así que no lo toco.`, 403);
+  }
+}
+
+// IDs que Meta devuelve al crear, para reconocerlos después aunque sigan en borrador.
+async function guardarCreados(marcaId: string, cuenta: string, datos: unknown) {
+  const ids = new Set<string>();
+  const ver = (v: unknown, clave: string, prof: number) => {
+    if (prof > 10 || v == null) return;
+    if ((typeof v === "string" || typeof v === "number") && /(^|_)id$/.test(clave) && /^\d{5,25}$/.test(String(v))) ids.add(String(v));
+    else if (Array.isArray(v)) v.forEach((x) => ver(x, clave, prof + 1));
+    else if (typeof v === "object") for (const [k, x] of Object.entries(v as Record<string, unknown>)) ver(x, k, prof + 1);
+  };
+  ver(datos, "", 0);
+  ids.delete(cuenta);
+  if (ids.size)
+    await strategyDB().query(
+      "INSERT INTO agente_meta_objeto(marca_id,objeto_id) SELECT $1,unnest($2::text[]) ON CONFLICT DO NOTHING",
+      [marcaId, [...ids]],
+    ).catch(() => {});
 }
 
 function soloPedro(ctx: Ctx) {
@@ -75,7 +119,7 @@ async function registrar(ctx: Ctx, marcaId: string, accion: string, detalle: Rec
 }
 
 async function preparar(ctx: Ctx, herramienta: string, args: Record<string, unknown>) {
-  const { marca, cuenta } = await cuentaDeMarca(ctx);
+  const { marca, cuenta, identidades } = await cuentaDeMarca(ctx);
   const tools = await herramientasMeta();
   const t = tools.get(herramienta);
   if (!t) throw new StrategyError(`Meta no tiene la herramienta ${herramienta}. Revisa el nombre con meta_herramientas.`, 404);
@@ -87,7 +131,9 @@ async function preparar(ctx: Ctx, herramienta: string, args: Record<string, unkn
     throw new StrategyError("Esa operación no se puede limitar a la cuenta de esta marca, así que no se hace desde el chat.", 403);
   if (clase === "leer" && !("ad_account_id" in props) && !ctx.a.access?.owner)
     throw new StrategyError("Esa consulta muestra cuentas de otras marcas; solo Pedro puede hacerla.", 403);
-  return { marca, cuenta, clase, a: argumentos(t, args, cuenta, ctx.f.c) };
+  const a = argumentos(t, args, cuenta, ctx.f.c);
+  await comprobarIds(marca.id, cuenta, identidades, a);
+  return { marca, cuenta, clase, a };
 }
 
 export async function metaHerramientas(ctx: Ctx, buscar?: string) {
@@ -124,6 +170,7 @@ export async function metaUsar(ctx: Ctx, herramienta: string, args: Record<strin
     };
   if (p.clase === "crear") {
     const r = await llamar(herramienta, p.a);
+    if (!r.error) await guardarCreados(p.marca.id, p.cuenta, r.datos);
     await registrar(ctx, p.marca.id, r.error ? "Meta rechazó un cambio" : "Cambio en Meta (borrador/pausado)", { herramienta, resumen, args: p.a, ok: !r.error });
     return { ok: !r.error, meta: r.datos };
   }
@@ -138,6 +185,7 @@ export async function metaUsar(ctx: Ctx, herramienta: string, args: Record<strin
     ok: true,
     pendiente: true,
     codigo,
+    que_se_aprueba: { herramienta, campos: p.a },
     instruccion: `NO está hecho. Explica en 1-3 líneas qué va a pasar (gasto, presupuesto, qué se activa o borra) y muestra una pieza opciones con exactamente ["Aprobar ${codigo}","Cancelar"]. Solo cuando Pedro responda «Aprobar ${codigo}» llama a meta_aprobar con ese código. Vence en 30 minutos.`,
   };
 }
@@ -160,9 +208,10 @@ export async function metaAprobar(ctx: Ctx, codigo: string) {
   const ultimo = u.rows[0];
   if (!ultimo || new Date(ultimo.creado) <= new Date(p.creado) || !apruebaCodigo(ultimo.texto, c))
     throw new StrategyError(`Pedro todavía no aprobó. Necesito que toque «Aprobar ${c}».`, 403);
-  const { cuenta } = await cuentaDeMarca(ctx);
+  const { cuenta, identidades } = await cuentaDeMarca(ctx);
   if (String(p.args?.ad_account_id || "") !== cuenta || p.marca_id !== ctx.f.b)
     throw new StrategyError("La cuenta de la marca cambió desde que se preparó. Prepáralo de nuevo.", 409);
+  await comprobarIds(p.marca_id, cuenta, identidades, p.args);
   // Un solo uso, aunque llegue dos veces.
   const tomado = await db.query(`UPDATE agente_meta_pendiente SET estado='ejecutando' WHERE id=$1 AND estado='pendiente' RETURNING id`, [p.id]);
   if (!tomado.rowCount) throw new StrategyError("Ese cambio ya se ejecutó.", 409);
@@ -174,6 +223,7 @@ export async function metaAprobar(ctx: Ctx, codigo: string) {
     throw e;
   }
   await db.query(`UPDATE agente_meta_pendiente SET estado=$2,resultado=$3,ejecutado=now() WHERE id=$1`, [p.id, r.error ? "error" : "hecho", { datos: r.datos }]);
+  if (!r.error) await guardarCreados(p.marca_id, cuenta, r.datos);
   await registrar(ctx, p.marca_id, r.error ? "Meta rechazó un cambio aprobado" : "Cambio aprobado en Meta", { herramienta: p.herramienta, resumen: p.resumen, codigo: c, ok: !r.error });
   return { ok: !r.error, meta: r.datos };
 }
