@@ -1,6 +1,8 @@
 'use client'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ArrowUpRight,Check,MessageCircle,Plus,RefreshCw,Send,Sparkles,X} from 'lucide-react'
+import dynamic from 'next/dynamic'
+import {JDH_BRAND} from '@/lib/web-images/model'
 import {fieldLabels,type PilotState,type RequestRow} from '@/lib/web-assistant/model'
 
 const count=(n:number)=>n.toLocaleString('es-PE')
@@ -12,7 +14,14 @@ function errorLabel(r:RequestRow) {
   return ''
 }
 
-export function WebAssistant({brandId,embedded=false,onVisibilityChange}:{brandId:string;embedded?:boolean;onVisibilityChange?:()=>void}) {
+type AssistantProps={brandId:string;embedded?:boolean;onVisibilityChange?:()=>void}
+const Maintenance=dynamic(()=>import('@/components/web-prices/maintenance'))
+export function WebAssistant(props:AssistantProps) {
+  if(props.brandId===JDH_BRAND)return <Maintenance embedded={props.embedded} onVisibilityChange={props.onVisibilityChange}/>
+  return <Pilot {...props}/>
+}
+
+function Pilot({brandId,embedded=false,onVisibilityChange}:AssistantProps) {
   const [state,setState]=useState<PilotState|null>(null),[open,setOpen]=useState(false)
   const [error,setError]=useState(''),[text,setText]=useState(''),[busy,setBusy]=useState(false)
   const [parent,setParent]=useState<string|null>(null),[selected,setSelected]=useState<string|null>(null)

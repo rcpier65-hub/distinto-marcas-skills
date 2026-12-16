@@ -4,6 +4,7 @@ import {useCallback,useEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowUpRight,MessageSquare,MessagesSquare,RefreshCw,Search,Sparkles,X} from 'lucide-react'
 import type {AdminBrand,AdminHistory,AdminRequest,Review} from '@/lib/web-assistant/admin-model'
 import {fieldLabels} from '@/lib/web-assistant/model'
+import {JDH_BRAND} from '@/lib/web-images/model'
 import {WebAssistant} from './chat'
 const endpoint='/api/admin/asistente-web'
 const number=(n:number)=>n.toLocaleString('es-PE')
@@ -72,7 +73,7 @@ function History({brand,refresh}:{brand:AdminBrand;refresh:()=>void}) {
 }
 export function WebChatsAdmin({initialBrands,initialBrandId,compact=false}:{initialBrands?:AdminBrand[];initialBrandId?:string;compact?:boolean}) {
   const [brands,setBrands]=useState<AdminBrand[]|null>(initialBrands??null),[selected,setSelected]=useState<string|null>(initialBrandId??null)
-  const [search,setSearch]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[mode,setMode]=useState<'history'|'test'>('history')
+  const [search,setSearch]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[mode,setMode]=useState<'history'|'test'>(initialBrandId===JDH_BRAND?'test':'history')
   const refresh=useCallback(async(signal?:AbortSignal)=>{
     setBusy(true)
     try{const data=await read<{brands:AdminBrand[]}>(endpoint,signal);setBrands(data.brands);setError('')}
@@ -83,6 +84,7 @@ export function WebChatsAdmin({initialBrands,initialBrandId,compact=false}:{init
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(()=>{if(initialBrands)return;const c=new AbortController();void refresh(c.signal);return()=>c.abort()},[refresh,initialBrands])
   const current=brands?.find(b=>b.id===selected)
+  const jdh=current?.id===JDH_BRAND
   const filtered=brands?.filter(b=>b.nombre.toLocaleLowerCase().includes(search.toLocaleLowerCase())).sort((a,b)=>Number(b.configured)-Number(a.configured)||(b.last_activity??'').localeCompare(a.last_activity??'')||a.nombre.localeCompare(b.nombre))
   const pending=brands?.reduce((s,b)=>s+b.pending,0)??0
   return <div className="space-y-5 text-slate-900">
@@ -94,7 +96,7 @@ export function WebChatsAdmin({initialBrands,initialBrandId,compact=false}:{init
         <label className="flex min-h-11 items-center gap-2 rounded-xl border bg-white px-3"><Search size={17} className="shrink-0 text-slate-400"/><input aria-label="Buscar marca" placeholder="Buscar marca…" value={search} onChange={e=>setSearch(e.target.value)} className="min-w-0 flex-1 bg-transparent py-3 text-base outline-none"/></label>
         {!brands&&!error&&<p className="p-4 text-sm text-slate-500">Cargando marcas…</p>}
         {filtered?.length===0&&<p className="p-4 text-sm text-slate-500">No hay marcas con ese nombre.</p>}
-        <div className={!compact?'max-h-[70dvh] space-y-2 overflow-y-auto pr-1':'space-y-2'}>{filtered?.map(b=><button key={b.id} aria-pressed={current?.id===b.id} onClick={()=>{setSelected(b.id);setMode('history')}} className={`w-full rounded-2xl border p-4 text-left ${current?.id===b.id?'border-violet-400 bg-violet-50':'border-slate-200 bg-white hover:border-violet-300'}`}>
+        <div className={!compact?'max-h-[70dvh] space-y-2 overflow-y-auto pr-1':'space-y-2'}>{filtered?.map(b=><button key={b.id} aria-pressed={current?.id===b.id} onClick={()=>{setSelected(b.id);setMode(b.id===JDH_BRAND?'test':'history')}} className={`w-full rounded-2xl border p-4 text-left ${current?.id===b.id?'border-violet-400 bg-violet-50':'border-slate-200 bg-white hover:border-violet-300'}`}>
           <div className="flex items-center justify-between gap-2"><strong className="break-words text-sm">{b.nombre}</strong>{b.pending>0&&<span className="rounded-full bg-amber-100 px-2 text-xs text-amber-900">{b.pending}</span>}</div>
           <p className="mt-2 text-xs text-slate-500">{!b.configured?'Sin asistente configurado':b.enabled?'Visible para clientes':'Piloto privado · solo Pedro'} · {b.total} solicitudes</p>
           {b.last_prompt&&<p className="mt-2 line-clamp-2 break-words text-xs text-slate-600">{b.last_prompt}</p>}
@@ -106,12 +108,12 @@ export function WebChatsAdmin({initialBrands,initialBrandId,compact=false}:{init
           <section className="space-y-4">
             {compact&&<button className={button} onClick={()=>setSelected(null)}><ArrowLeft size={16}/>Todas las marcas</button>}
             <div className="rounded-2xl border border-violet-200 bg-white p-4"><h2 className="text-xl font-semibold">{current.nombre}</h2>
-              <p className="mt-1 text-xs text-slate-500">{!current.configured?'Todavía no tiene asistente':current.enabled?'Piloto visible para clientes':'Piloto privado; los clientes aún no ven el chat'}</p>
+              <p className="mt-1 text-xs text-slate-500">{!current.configured?'Todavía no tiene asistente':jdh?(current.enabled?'Mantenimiento de precios activo':'Mantenimiento pausado'):current.enabled?'Piloto visible para clientes':'Piloto privado; los clientes aún no ven el chat'}</p>
               {current.configured&&<><div className="mt-4 flex items-end justify-between gap-2"><p className="text-sm"><strong>{number(Math.max(0,(current.monthly_limit??0)-current.used-current.reserved))}</strong> tokens disponibles</p><p className="text-xs text-slate-500">de {number(current.monthly_limit??0)}</p></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-violet-100"><div className="h-full bg-violet-500" style={{width:`${Math.min(100,(current.used+current.reserved)/(current.monthly_limit||1)*100)}%`}}/></div><p className="mt-2 text-xs text-slate-500">{current.month.slice(0,7)} · {number(current.used)} usados · {number(current.reserved)} reservados</p></>}
             </div>
-            {!current.configured?<p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Esta marca aparece en tu resumen, pero el piloto solo está preparado para TypHouse y Mil Ideas. Se conservarán aquí sus conversaciones cuando se habilite.</p>:<>
-              <div className="flex flex-wrap gap-2"><button className={button} aria-pressed={mode==='history'} onClick={()=>setMode('history')}><MessagesSquare size={16}/>Conversaciones</button><button className={button} aria-pressed={mode==='test'} onClick={()=>setMode('test')}><Sparkles size={16}/>Probar y configurar</button></div>
-              {mode==='history'?<History key={current.id} brand={current} refresh={()=>void refresh()}/>:<><p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Espacio de prueba: solo modifica un borrador. Verifica la conexión de IA antes de mostrarlo a tus clientes.</p><WebAssistant key={current.id} brandId={current.id} embedded onVisibilityChange={()=>void refresh()}/></>}
+            {!current.configured?<p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Esta marca aún no tiene asistente habilitado. Se conservarán aquí sus conversaciones cuando se habilite.</p>:<>
+              <div className="flex flex-wrap gap-2"><button className={button} aria-pressed={mode==='history'} onClick={()=>setMode('history')}><MessagesSquare size={16}/>Conversaciones</button><button className={button} aria-pressed={mode==='test'} onClick={()=>setMode('test')}><Sparkles size={16}/>{jdh?'Mantenimiento y precios':'Probar y configurar'}</button></div>
+              {mode==='history'?<History key={current.id} brand={current} refresh={()=>void refresh()}/>:<>{!jdh&&<p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Espacio de prueba: solo modifica un borrador. Verifica la conexión de IA antes de mostrarlo a tus clientes.</p>}<WebAssistant key={current.id} brandId={current.id} embedded onVisibilityChange={()=>void refresh()}/></>}
             </>}
           </section>}
       </div>

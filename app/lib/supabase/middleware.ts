@@ -137,6 +137,8 @@ export async function updateSession(request: NextRequest) {
     const permitidoParaCliente =
       /^\/marca\/[^/]+\/estrategia\/?$/.test(path) || // Client projection; page checks active brand, no staff API access.
       path.startsWith('/api/estrategia/hojas/') ||
+      path === '/api/cliente/mantenimiento' ||
+      path === '/creative-review/pdf.worker.mjs' ||
       path === '/api/cliente/asistente-web' || // session + brand ownership checked in route
       path === '/cliente' || path.startsWith('/cliente/') ||
       path.startsWith('/api/video') ||   // reproductor del portal (auth propia)

@@ -1,3 +1,4 @@
+import {JDH_BRAND} from '@/lib/web-images/model'
 import {z} from 'zod'
 import {inputSchema} from '@/lib/web-assistant/model'
 import {checkOrigin,decide,loadPilot,publicError,sendMessage,setEnabled,webActor,WebAssistantError} from '@/lib/web-assistant/server'
@@ -8,6 +9,7 @@ export async function GET(req:Request) {
   try {
     const brand=z.uuid().safeParse(new URL(req.url).searchParams.get('brandId'))
     if(!brand.success) throw new WebAssistantError('invalid')
+    if(brand.data===JDH_BRAND)throw new WebAssistantError('forbidden',403)
     return json(await loadPilot(await webActor(brand.data)))
   } catch(e) {return publicError(e)}
 }
@@ -25,6 +27,7 @@ export async function POST(req:Request) {
     const body=inputSchema.safeParse(parsed)
     if(!body.success) throw new WebAssistantError('invalid')
     const b=body.data,a=await webActor(b.brandId)
+    if(b.brandId===JDH_BRAND&&b.action!=='toggle')throw new WebAssistantError('forbidden',403)
     if(b.action==='message') await sendMessage(a,b.requestId,b.text,b.parentId)
     else if(b.action==='toggle') await setEnabled(a,b.enabled)
     else await decide(a,b.requestId,b.action)
