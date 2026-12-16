@@ -5,7 +5,7 @@ import { brandAccess, StrategyError } from "@/lib/estrategia/access";
 import { strategyDB } from "@/lib/estrategia/db";
 import { withAdsMcp, inventory } from "@/lib/meta-mcp/server";
 import { executionPermission } from "@/lib/ads/automation";
-import { clasificar, codigoAprobacion, apruebaCodigo, idsReferidos } from "./meta-politica";
+import { clasificar, codigoAprobacion, apruebaCodigo, idsReferidos, idsCreados, PedidoIlegible } from "./meta-politica";
 import { graph } from "@/lib/ads/meta";
 import { metaAccessToken } from "@/lib/meta-mcp/server";
 import type { Ctx } from "./herramientas";
@@ -39,7 +39,12 @@ async function cuentaDeMarca(ctx: Ctx) {
 // Todo ID que se toque debe ser de la cuenta de la marca: lo creó el asistente para esta marca
 // o Meta confirma su account_id. Páginas e Instagram: solo los asignados a la marca.
 async function comprobarIds(marcaId: string, cuenta: string, identidadesMarca: string[], args: unknown) {
-  const { objetos, identidades } = idsReferidos(args);
+  let ref: ReturnType<typeof idsReferidos>;
+  try { ref = idsReferidos(args); } catch (e) {
+    if (e instanceof PedidoIlegible) throw new StrategyError(e.message + " No lo envío a Meta.", 400);
+    throw e;
+  }
+  const { objetos, identidades } = ref;
   for (const id of identidades)
     if (!identidadesMarca.includes(id))
       throw new StrategyError("Esa página o Instagram no es el asignado a esta marca. Revísalo en Métricas de la marca.", 403);
@@ -59,21 +64,22 @@ async function comprobarIds(marcaId: string, cuenta: string, identidadesMarca: s
   }
 }
 
-// IDs que Meta devuelve al crear, para reconocerlos después aunque sigan en borrador.
-async function guardarCreados(marcaId: string, cuenta: string, datos: unknown) {
-  const ids = new Set<string>();
-  const ver = (v: unknown, clave: string, prof: number) => {
-    if (prof > 10 || v == null) return;
-    if ((typeof v === "string" || typeof v === "number") && /(^|_)id$/.test(clave) && /^\d{5,25}$/.test(String(v))) ids.add(String(v));
-    else if (Array.isArray(v)) v.forEach((x) => ver(x, clave, prof + 1));
-    else if (typeof v === "object") for (const [k, x] of Object.entries(v as Record<string, unknown>)) ver(x, k, prof + 1);
-  };
-  ver(datos, "", 0);
-  ids.delete(cuenta);
-  if (ids.size)
+// IDs nuevos que Meta devuelve al crear, para reconocerlos aunque sigan en borrador.
+// Si Meta ya los muestra, se confirma que sean de la cuenta antes de guardarlos.
+async function guardarCreados(marcaId: string, cuenta: string, datos: unknown, pedido: unknown) {
+  const ids = idsCreados(datos, pedido).filter((x) => x !== cuenta);
+  if (!ids.length) return;
+  const token = await metaAccessToken().catch(() => null);
+  const ok: string[] = [];
+  for (const id of ids) {
+    const r = token ? await graph(id, { fields: "account_id" }, token).catch(() => null) : null;
+    const cta = String(r?.account_id || "").replace(/^act_/, "");
+    if (!cta || cta === cuenta) ok.push(id); // sin lectura = borrador recién creado en esta cuenta
+  }
+  if (ok.length)
     await strategyDB().query(
       "INSERT INTO agente_meta_objeto(marca_id,objeto_id) SELECT $1,unnest($2::text[]) ON CONFLICT DO NOTHING",
-      [marcaId, [...ids]],
+      [marcaId, ok],
     ).catch(() => {});
 }
 
@@ -170,7 +176,7 @@ export async function metaUsar(ctx: Ctx, herramienta: string, args: Record<strin
     };
   if (p.clase === "crear") {
     const r = await llamar(herramienta, p.a);
-    if (!r.error) await guardarCreados(p.marca.id, p.cuenta, r.datos);
+    if (!r.error) await guardarCreados(p.marca.id, p.cuenta, r.datos, p.a);
     await registrar(ctx, p.marca.id, r.error ? "Meta rechazó un cambio" : "Cambio en Meta (borrador/pausado)", { herramienta, resumen, args: p.a, ok: !r.error });
     return { ok: !r.error, meta: r.datos };
   }
@@ -223,7 +229,7 @@ export async function metaAprobar(ctx: Ctx, codigo: string) {
     throw e;
   }
   await db.query(`UPDATE agente_meta_pendiente SET estado=$2,resultado=$3,ejecutado=now() WHERE id=$1`, [p.id, r.error ? "error" : "hecho", { datos: r.datos }]);
-  if (!r.error) await guardarCreados(p.marca_id, cuenta, r.datos);
+  if (!r.error) await guardarCreados(p.marca_id, cuenta, r.datos, p.args);
   await registrar(ctx, p.marca_id, r.error ? "Meta rechazó un cambio aprobado" : "Cambio aprobado en Meta", { herramienta: p.herramienta, resumen: p.resumen, codigo: c, ok: !r.error });
   return { ok: !r.error, meta: r.datos };
 }
