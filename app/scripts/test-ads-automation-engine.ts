@@ -62,6 +62,8 @@ async function main() {
         },
       },
     }),
+    alertReadings: async () => [],
+    revisar: async () => ({ message: "Copy revisado por el agente de prueba", title: "Título", cta: "SHOP_NOW", notas: "" }),
     liveSamples: async () => ({
       range: { since: "2026-11-08", until: "2026-12-05" },
       samples,

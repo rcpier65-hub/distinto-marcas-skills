@@ -164,7 +164,7 @@ export async function POST(req: Request) {
         );
         for (const item of d.items) {
           const r = await db.query(
-            `UPDATE ads_content_state s SET target_campaign_id=$1,selected_fingerprint=$2,selected_at=now(),updated_at=now() FROM publicaciones p WHERE s.publicacion_id=$3 AND p.marca_id=$4 AND s.fingerprint=$2 AND s.approved_fingerprint=$2 AND s.ad_id IS NULL AND p.id=s.publicacion_id AND p.editado=true AND (p.video_aprobado=true OR p.aprobado_cliente_at IS NOT NULL) AND p.archived_at IS NULL AND p.estado<>'archivado' AND EXISTS(SELECT 1 FROM unnest(p.objetivos) o WHERE lower(trim(o)) IN ('anuncio','ads'))`,
+            `UPDATE ads_content_state s SET target_campaign_id=$1,selected_fingerprint=$2,selected_at=now(),updated_at=now() FROM publicaciones p WHERE s.publicacion_id=$3 AND p.marca_id=$4 AND s.fingerprint=$2 AND s.approved_fingerprint=$2 AND s.ad_id IS NULL AND p.id=s.publicacion_id AND p.editado=true AND (p.video_aprobado=true OR p.aprobado_cliente_at IS NOT NULL) AND p.archived_at IS NULL AND p.estado<>'archivado' AND EXISTS(SELECT 1 FROM unnest(p.objetivos) o WHERE lower(trim(o)) IN ('anuncio','ads','video ads'))`,
             [d.campaignId, item.fingerprint, item.id, w.brand.id],
           );
           if (!r.rowCount)

@@ -11,6 +11,19 @@ export const automationSchema = z
     minDays: z.number().int().min(7).max(30).default(7),
     minResults: z.number().int().min(10).max(100).default(20),
     cooldownHours: z.number().int().min(48).max(168).default(48),
+    // Estado del video que lo manda a Ads. Depende de la marca: lo decide Pedro en Automatización.
+    trigger: z.enum(["editado", "aprobado", "publicado"]).default("aprobado"),
+    // El agente de Ads revisa/escribe copy, título y botón antes de publicar.
+    revisarCopy: z.boolean().default(true),
+    // A quién avisar por WhatsApp: número (con código de país) o grupo …@g.us.
+    avisoWhatsapp: z
+      .string()
+      .trim()
+      .regex(/^(\+?\d{8,15}|[\d-]{8,40}@g\.us)$/)
+      .nullable()
+      .default(null),
+    // Costo por resultado objetivo (moneda de la cuenta). Si falta, se usa el promedio del conjunto.
+    costoObjetivo: z.number().positive().max(100000).nullable().default(null),
   })
   .strict()
   .superRefine((v, ctx) => {
@@ -140,4 +153,141 @@ export function mcpPayload(raw: unknown): Record<string, unknown> {
       "Meta rechazó la operación; revisa el anuncio y sus permisos en Meta.",
     );
   return out;
+}
+
+// Objetivo del video que lo manda a Ads. «Video Ads» es el nombre visible; «Anuncio»/«Ads» se aceptan
+// por los videos que ya existían.
+export const OBJETIVO_VIDEO_ADS = "Video Ads";
+export const OBJETIVOS_ADS = ["video ads", "ads", "anuncio"];
+export const TRIGGER_LABEL: Record<AutomationConfig["trigger"], string> = {
+  editado: "Editado",
+  aprobado: "Aprobado",
+  publicado: "Publicado",
+};
+
+// Botones que el agente puede elegir. Los de mensajería quedan fijos: cambiarlos rompería el destino.
+const CTA_MENSAJES = ["WHATSAPP_MESSAGE", "MESSAGE_PAGE", "INSTAGRAM_MESSAGE", "SEND_MESSAGE"];
+export const CTA_WEB = [
+  "SHOP_NOW",
+  "BUY_NOW",
+  "ORDER_NOW",
+  "GET_OFFER",
+  "LEARN_MORE",
+  "SIGN_UP",
+  "BOOK_NOW",
+  "CONTACT_US",
+] as const;
+export function ctaOpciones(actual: string | null | undefined): string[] {
+  if (!actual) return [];
+  if (CTA_MENSAJES.includes(actual)) return [actual];
+  return (CTA_WEB as readonly string[]).includes(actual) ? [...CTA_WEB] : [actual];
+}
+
+export const revisionSchema = z
+  .object({
+    message: z.string().trim().min(20).max(2200),
+    title: z.string().trim().min(3).max(60),
+    cta: z.string().regex(/^[A-Z_]{3,40}$/),
+    notas: z.string().trim().max(600).default(""),
+  })
+  .strict();
+export type Revision = z.infer<typeof revisionSchema>;
+
+// Reglas de aviso del agente de Ads. Basadas en prácticas de Meta para pruebas de creativos:
+// regla de corte por 2× costo objetivo sin resultados, gancho (vistas de 3 s / impresiones) bajo 20 %,
+// CTR de enlace bajo 0,5 % con datos suficientes, frecuencia alta en prueba y sin entrega a las 24 h.
+// Solo avisan; pausar o promover sigue en relativeDecisions.
+export type AdReading = {
+  id: string;
+  status: string; // effective_status
+  ageHours: number;
+  spend: number;
+  impressions: number;
+  results: number;
+  linkCtr: number | null; // en %
+  views3s: number | null;
+  frequency: number | null;
+};
+export type Aviso = {
+  regla:
+    | "rechazado"
+    | "sin_entrega"
+    | "gasto_sin_resultado"
+    | "costo_alto"
+    | "gancho_debil"
+    | "ctr_bajo"
+    | "frecuencia_alta"
+    | "buen_resultado";
+  grave: boolean;
+  texto: string;
+};
+export function avisosAnuncio(a: AdReading, ref: number | null, moneda = ""): Aviso[] {
+  const out: Aviso[] = [];
+  const m = (n: number) => `${n.toFixed(2)}${moneda ? " " + moneda : ""}`;
+  if (["DISAPPROVED", "WITH_ISSUES"].includes(a.status))
+    return [{ regla: "rechazado", grave: true, texto: "Meta rechazó el anuncio o tiene problemas. Revísalo en Ads Manager." }];
+  if (a.status !== "ACTIVE") return out;
+  if (a.ageHours >= 24 && a.impressions < 100)
+    out.push({ regla: "sin_entrega", grave: true, texto: `Lleva ${Math.floor(a.ageHours)} h activo y casi no entrega (${a.impressions} impresiones).` });
+  if (ref && ref > 0) {
+    if (a.results === 0 && a.spend >= 2 * ref)
+      out.push({ regla: "gasto_sin_resultado", grave: true, texto: `Gastó ${m(a.spend)} sin resultados (más de 2× el costo de referencia de ${m(ref)}).` });
+    else if (a.results >= 3 && a.spend >= 3 * ref && a.spend / a.results > 1.5 * ref)
+      out.push({ regla: "costo_alto", grave: true, texto: `Costo por resultado ${m(a.spend / a.results)}, más de 1,5× la referencia (${m(ref)}).` });
+    else if (a.results >= 5 && a.spend / a.results <= 0.7 * ref)
+      out.push({ regla: "buen_resultado", grave: false, texto: `Va bien: ${a.results} resultados a ${m(a.spend / a.results)} c/u (referencia ${m(ref)}).` });
+  }
+  if (a.impressions >= 2000) {
+    if (a.views3s !== null && a.views3s / a.impressions < 0.2)
+      out.push({ regla: "gancho_debil", grave: false, texto: `Gancho débil: solo ${Math.round((100 * a.views3s) / a.impressions)} % mira 3 segundos (ideal 25 % o más).` });
+    if (a.linkCtr !== null && a.linkCtr < 0.5)
+      out.push({ regla: "ctr_bajo", grave: false, texto: `Pocos clics: CTR de ${a.linkCtr.toFixed(2)} % (ideal 1 % o más).` });
+  }
+  if (a.frequency !== null && a.frequency > 3)
+    out.push({ regla: "frecuencia_alta", grave: false, texto: `Frecuencia ${a.frequency.toFixed(1)}: la misma gente lo ve muchas veces.` });
+  return out;
+}
+
+// Cuándo un video entra al flujo de Ads. Alias requeridos: p=publicaciones, s=ads_content_state,
+// a=ads_automation_plans. El estado disparador lo elige Pedro por marca.
+export const OBJETIVO_ADS_SQL = `EXISTS(SELECT 1 FROM unnest(p.objetivos) o WHERE lower(trim(o)) IN ('video ads','ads','anuncio'))`;
+export const ELEGIBLE_SQL = `p.archived_at IS NULL AND p.estado<>'archivado' AND p.editado=true AND ${OBJETIVO_ADS_SQL}
+ AND CASE coalesce(a.config->>'trigger','aprobado')
+  WHEN 'editado' THEN true
+  WHEN 'publicado' THEN p.estado='publicado'
+  ELSE (p.video_aprobado=true OR p.aprobado_cliente_at IS NOT NULL) AND s.approved_fingerprint=s.fingerprint END
+ AND (coalesce(p.copy,'')<>'' OR coalesce((a.config->>'revisarCopy')::boolean,true))`;
+
+// Lee la respuesta del agente: busca el JSON, valida formato y que el botón sea compatible.
+export function parseRevision(
+  texto: string,
+  permitidos: string[],
+): { ok: true; data: Revision } | { ok: false; error: string } {
+  const ini = texto.indexOf("{"),
+    fin = texto.lastIndexOf("}");
+  let d: unknown;
+  try {
+    if (ini < 0 || fin <= ini) throw Error();
+    d = JSON.parse(texto.slice(ini, fin + 1));
+  } catch {
+    return { ok: false, error: "El agente de Ads no entregó una revisión válida." };
+  }
+  const r = revisionSchema.safeParse(d);
+  if (!r.success)
+    return { ok: false, error: "La revisión del agente no cumple el formato (copy, título o botón)." };
+  if (!permitidos.includes(r.data.cta))
+    return { ok: false, error: `El agente eligió un botón no compatible con la campaña (${r.data.cta}).` };
+  return { ok: true, data: r.data };
+}
+
+// Costo por resultado de referencia del conjunto de testing (ventana cerrada). Solo con 10+ resultados.
+export function costoReferencia(samples: Sample[]): number | null {
+  let spend = 0,
+    results = 0;
+  for (const x of samples)
+    if (x.spend && x.results) {
+      spend += x.spend;
+      results += x.results;
+    }
+  return results >= 10 ? spend / results : null;
 }

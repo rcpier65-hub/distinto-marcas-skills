@@ -63,7 +63,7 @@ export async function POST(req: Request) {
     try {
       await transaction(async (db) => {
         await db.query(
-          `INSERT INTO publicaciones(id,marca_id,nombre,copy,objetivos,tipo_contenido,estado,editado,editado_at,video_con_musica_url,video_aprobado,created_by) VALUES($1,$2,$3,$4,ARRAY['Anuncio'],ARRAY['REEL'],'aprobar',true,now(),$5,false,$6)`,
+          `INSERT INTO publicaciones(id,marca_id,nombre,copy,objetivos,tipo_contenido,estado,editado,editado_at,video_con_musica_url,video_aprobado,created_by) VALUES($1,$2,$3,$4,ARRAY['Video Ads'],ARRAY['REEL'],'aprobar',true,now(),$5,false,$6)`,
           [pubId, b.id, name, copy || null, url, a.user.id],
         );
         if (path)

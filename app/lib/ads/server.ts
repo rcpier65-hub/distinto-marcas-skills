@@ -66,7 +66,7 @@ export async function content(brandId: string): Promise<Content[]> {
     `SELECT p.id,p.nombre,p.editado,p.video_aprobado,p.aprobado_cliente_at,p.video_con_musica_url,p.video_sin_musica_url,p.portada_editada_url,p.created_at,s.fingerprint,s.approved_fingerprint,s.stage,s.ad_id,s.target_campaign_id,s.selected_fingerprint
  FROM publicaciones p JOIN ads_content_state s ON s.publicacion_id=p.id
  WHERE p.marca_id=$1 AND p.archived_at IS NULL AND p.estado <> 'archivado'
- AND EXISTS (SELECT 1 FROM unnest(p.objetivos) o WHERE lower(trim(o)) IN ('anuncio','ads')) ORDER BY p.created_at DESC`,
+ AND EXISTS (SELECT 1 FROM unnest(p.objetivos) o WHERE lower(trim(o)) IN ('anuncio','ads','video ads')) ORDER BY p.created_at DESC`,
     [brandId],
   );
   return rows.map((p) => ({

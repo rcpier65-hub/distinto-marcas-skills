@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Play, Pause, RefreshCw, Workflow } from "lucide-react";
 import {
   automationSchema,
+  TRIGGER_LABEL,
   type AutomationConfig,
 } from "@/lib/ads/automation-model";
 import type { automationState } from "@/lib/ads/automation";
@@ -179,7 +180,10 @@ export function AutomationControl({ w }: { w: Workspace }) {
             </div>
           )}
           <div className="ads-auto-flow">
-            Ads editados y aprobados → Prueba → Conservar o pasar a principal
+            Video con objetivo «Video Ads» en estado{" "}
+            {TRIGGER_LABEL[data.plan?.config.trigger || "aprobado"]} → Agente
+            revisa copy y botón → Prendido en la campaña de testing → Avisos por
+            WhatsApp
           </div>
           {data.plan?.last_run_at && (
             <p>
@@ -211,9 +215,9 @@ export function AutomationControl({ w }: { w: Workspace }) {
             ))}
             {!data.jobs.length && (
               <p>
-                Los videos aparecerán aquí al estar editados, aprobados, con
-                objetivo Ads y copy. Los anuncios existentes siguen funcionando
-                en Meta.
+                Los videos aparecerán aquí cuando tengan objetivo «Video Ads» y
+                lleguen al estado elegido. Los anuncios existentes siguen
+                funcionando en Meta.
               </p>
             )}
           </div>
@@ -257,7 +261,15 @@ function AutomationForm({
     [test, setTest] = useState(data.plan?.config.testAdsetId || ""),
     [template, setTemplate] = useState(data.plan?.config.templateAdId || "");
   const [auto, setAuto] = useState(data.plan?.config.autoQueue ?? true),
-    [max, setMax] = useState(data.plan?.config.maxTests || 2);
+    [max, setMax] = useState(data.plan?.config.maxTests || 2),
+    [trigger, setTrigger] = useState<AutomationConfig["trigger"]>(
+      data.plan?.config.trigger || "aprobado",
+    ),
+    [revisar, setRevisar] = useState(data.plan?.config.revisarCopy ?? true),
+    [aviso, setAviso] = useState(data.plan?.config.avisoWhatsapp || ""),
+    [costo, setCosto] = useState(
+      data.plan?.config.costoObjetivo ? String(data.plan.config.costoObjetivo) : "",
+    );
   const opts = data.options,
     selected = opts?.adsets.find((s) => s.id === main);
   const config = automationSchema.safeParse({
@@ -268,6 +280,10 @@ function AutomationForm({
     templateAdId: template,
     autoQueue: auto,
     maxTests: max,
+    trigger,
+    revisarCopy: revisar,
+    avisoWhatsapp: aviso.trim() || null,
+    costoObjetivo: costo.trim() ? Number(costo) : null,
   });
   return (
     <>
@@ -281,8 +297,8 @@ function AutomationForm({
             ],
             [
               "test_campaign",
-              "Campaña de pruebas → principal",
-              "Prueba aparte e incorpora el creativo validado a la principal.",
+              "Campaña de testing → principal",
+              "Los videos nuevos entran prendidos a la campaña de testing; el que gana pasa a la principal.",
             ],
           ] as const
         ).map(([v, title, desc]) => (
@@ -319,7 +335,7 @@ function AutomationForm({
         </label>
         {strategy === "test_campaign" && (
           <label>
-            Conjunto de la campaña de pruebas
+            Conjunto de la campaña de testing
             <select
               disabled={disabled}
               value={test}
@@ -369,7 +385,51 @@ function AutomationForm({
           del anuncio de referencia.
         </p>
       )}
+      <div className="ads-auto-fields">
+        <label>
+          Sube el video a Ads cuando esté
+          <select
+            disabled={disabled}
+            value={trigger}
+            onChange={(e) =>
+              setTrigger(e.target.value as AutomationConfig["trigger"])
+            }
+          >
+            <option value="editado">Editado</option>
+            <option value="aprobado">Aprobado (recomendado)</option>
+            <option value="publicado">Publicado</option>
+          </select>
+        </label>
+        <label>
+          Avisar por WhatsApp a
+          <input
+            disabled={disabled}
+            value={aviso}
+            placeholder="51999888777 o ID del grupo …@g.us"
+            onChange={(e) => setAviso(e.target.value)}
+          />
+        </label>
+        <label>
+          Costo por resultado objetivo (opcional)
+          <input
+            disabled={disabled}
+            inputMode="decimal"
+            value={costo}
+            placeholder="Si lo dejas vacío, usa el promedio del conjunto"
+            onChange={(e) => setCosto(e.target.value.replace(/[^\d.]/g, ""))}
+          />
+        </label>
+      </div>
       <div className="ads-auto-options">
+        <label>
+          <input
+            type="checkbox"
+            disabled={disabled}
+            checked={revisar}
+            onChange={(e) => setRevisar(e.target.checked)}
+          />{" "}
+          El agente de Ads revisa copy, título y botón antes de publicar
+        </label>
         <label>
           <input
             type="checkbox"
@@ -377,7 +437,7 @@ function AutomationForm({
             checked={auto}
             onChange={(e) => setAuto(e.target.checked)}
           />{" "}
-          Incorporar automáticamente los videos Ads aprobados
+          Incorporar automáticamente los videos «Video Ads»
         </label>
         <label>
           Nuevos a la vez{" "}
@@ -398,8 +458,14 @@ function AutomationForm({
           destino.
         </p>
       )}
+      {!config.success && (aviso.trim() || costo.trim()) && (
+        <p role="alert">
+          Revisa el WhatsApp (solo números con código de país, o un grupo
+          …@g.us) y el costo objetivo.
+        </p>
+      )}
       <p>
-        Compara resultados dentro del mismo conjunto, sin costo objetivo fijo.
+        Compara resultados dentro del mismo conjunto.
         Espera al menos 7 días y la atribución; una prueba con poco gasto sigue
         en observación. Publica y pausa solo anuncios de este flujo. No aumenta
         presupuestos. Pasar un creativo a otra campaña crea un anuncio nuevo; no

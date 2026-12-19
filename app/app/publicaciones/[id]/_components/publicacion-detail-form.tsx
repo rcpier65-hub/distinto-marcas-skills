@@ -103,7 +103,8 @@ const TIPO_RAPIDO: { valor: string; label: string; match: RegExp; Icon: typeof I
   { valor: 'POST', label: 'Post', match: /^post$/i, Icon: IcoPost, color: '#0284c7' },
   { valor: 'CARRUSEL', label: 'Carrusel', match: /carrus/i, Icon: IcoCarrusel, color: '#0d9488' },
 ]
-const OBJETIVO_OPTS = ['Normal', 'Anuncio', 'Conversión', 'Alcance', 'Engagement']
+// «Video Ads» manda el video a la automatización de Ads de la marca. «Anuncio» se conserva por los videos anteriores.
+const OBJETIVO_OPTS = ['Normal', 'Video Ads', 'Anuncio', 'Conversión', 'Alcance', 'Engagement']
 
 /**
  * Extrae el file ID de un link de Drive. Soporta los 3 formatos comunes:

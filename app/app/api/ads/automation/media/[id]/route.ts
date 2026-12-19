@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { strategyDB } from "@/lib/estrategia/db";
 import { mediaSignature } from "@/lib/ads/automation";
+import { ELEGIBLE_SQL } from "@/lib/ads/automation-model";
 import { serveMedia } from "@/lib/creative-review/media";
 import { createServiceClient } from "@/lib/supabase/service";
 export const runtime = "nodejs";
@@ -23,7 +24,7 @@ export async function GET(
     )
       return new Response(null, { status: 404 });
     const { rows } = await strategyDB().query(
-      `SELECT j.fingerprint,j.publicacion_id,p.video_con_musica_url,p.video_sin_musica_url,f.storage_path FROM ads_automation_jobs j JOIN ads_automation_plans a ON a.id=j.plan_id JOIN publicaciones p ON p.id=j.publicacion_id AND p.marca_id=a.marca_id JOIN ads_content_state s ON s.publicacion_id=p.id AND s.fingerprint=j.fingerprint AND s.approved_fingerprint=j.fingerprint LEFT JOIN ads_files f ON f.publicacion_id=p.id AND f.marca_id=p.marca_id WHERE j.id=$1 AND a.enabled=true AND p.editado=true AND (p.video_aprobado=true OR p.aprobado_cliente_at IS NOT NULL) AND p.archived_at IS NULL AND p.estado<>'archivado' AND EXISTS(SELECT 1 FROM unnest(p.objetivos) o WHERE lower(trim(o)) IN ('ads','anuncio'))`,
+      `SELECT j.fingerprint,j.publicacion_id,p.video_con_musica_url,p.video_sin_musica_url,f.storage_path FROM ads_automation_jobs j JOIN ads_automation_plans a ON a.id=j.plan_id JOIN publicaciones p ON p.id=j.publicacion_id AND p.marca_id=a.marca_id JOIN ads_content_state s ON s.publicacion_id=p.id AND s.fingerprint=j.fingerprint LEFT JOIN ads_files f ON f.publicacion_id=p.id AND f.marca_id=p.marca_id WHERE j.id=$1 AND a.enabled=true AND ${ELEGIBLE_SQL}`,
       [id],
     );
     const v = rows[0];

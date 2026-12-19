@@ -291,15 +291,21 @@ export function newCreative(
   picture: string,
   copy: string,
   title: string,
+  cta?: string | null,
 ) {
   const story = structuredClone(cr.object_story_spec),
     old = story.video_data;
+  // El botón puede cambiar de tipo (lo elige el agente entre los compatibles); el destino (link o
+  // WhatsApp) siempre se conserva del anuncio de referencia.
+  const callToAction = old.call_to_action
+    ? { ...old.call_to_action, ...(cta ? { type: cta } : {}) }
+    : null;
   story.video_data = {
     video_id: videoId,
     image_url: picture,
     message: copy,
     title: title.slice(0, 200),
-    ...(old.call_to_action ? { call_to_action: old.call_to_action } : {}),
+    ...(callToAction ? { call_to_action: callToAction } : {}),
   };
   return {
     object_story_spec: story,
@@ -359,4 +365,50 @@ export async function liveSamples(context: Context) {
         };
       }),
   };
+}
+// Lectura para los avisos: todo lo que lleva cada anuncio del conjunto de testing (incluye hoy).
+// No decide pausas (eso usa la ventana cerrada de liveSamples); solo alimenta avisosAnuncio.
+export async function alertReadings(context: Context, adIds: string[]) {
+  if (!adIds.length) return [];
+  const token = await metaAccessToken();
+  const ids = adIds.filter((x) => /^\d+$/.test(x));
+  const [stats, ads] = await Promise.all([
+    pages(
+      `${context.test.id}/insights`,
+      {
+        fields: "ad_id,spend,impressions,frequency,inline_link_click_ctr,actions",
+        level: "ad",
+        date_preset: "maximum",
+        filtering: JSON.stringify([{ field: "ad.id", operator: "IN", value: ids }]),
+      },
+      token,
+    ),
+    pages(`${context.test.id}/ads`, { fields: "id,created_time,effective_status" }, token),
+  ]);
+  const key =
+    context.test.goal === "CONVERSATIONS"
+      ? "conversations"
+      : context.test.goal === "OFFSITE_CONVERSIONS"
+        ? "purchases"
+        : "leads";
+  return (ads as Row[])
+    .filter((a) => ids.includes(String(a.id)))
+    .map((a) => {
+      const s = (stats as Row[]).find((x) => x.ad_id === a.id) || null;
+      const m = metrics(s);
+      const v3 = Array.isArray(s?.actions)
+        ? s.actions.find((x: Row) => x?.action_type === "video_view")
+        : null;
+      return {
+        id: String(a.id),
+        status: String(a.effective_status),
+        ageHours: Math.max(0, (Date.now() - Date.parse(a.created_time)) / 3600000),
+        spend: m.spend ?? 0,
+        impressions: m.impressions ?? 0,
+        results: (m[key] as number | null) ?? 0,
+        linkCtr: s?.inline_link_click_ctr != null ? Number(s.inline_link_click_ctr) : null,
+        views3s: v3 ? Number(v3.value) : s ? 0 : null,
+        frequency: s?.frequency != null ? Number(s.frequency) : null,
+      };
+    });
 }

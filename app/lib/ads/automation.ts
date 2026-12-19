@@ -9,8 +9,14 @@ import { loadTaskAccess } from "@/lib/tareas/access-server";
 import {
   automationSchema,
   relativeDecisions,
+  ELEGIBLE_SQL,
+  avisosAnuncio,
+  costoReferencia,
   type AutomationConfig,
+  type Revision,
 } from "./automation-model";
+import { revisarCreativo } from "./revisor";
+import { avisar } from "./avisos";
 import {
   validateAutomation,
   metaOperation,
@@ -18,6 +24,7 @@ import {
   readVideo,
   newCreative,
   liveSamples,
+  alertReadings,
   type Context,
 } from "./automation-meta";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -35,10 +42,16 @@ const realProvider = {
   readEntity,
   readVideo,
   liveSamples,
+  alertReadings,
+  revisar: revisarCreativo,
 };
 export type AutomationProvider = typeof realProvider;
-const providers = new AsyncLocalStorage<AutomationProvider>();
-const provider = () => providers.getStore() || realProvider;
+const providers = new AsyncLocalStorage<Partial<AutomationProvider>>();
+// Las pruebas pueden pasar solo parte del proveedor; lo que falte usa el real.
+const provider = (): AutomationProvider => ({
+  ...realProvider,
+  ...(providers.getStore() || {}),
+});
 export type Plan = {
   id: string;
   marca_id: string;
@@ -183,12 +196,12 @@ async function authorized(plan: Plan) {
 }
 async function eligible(job: Row, brandId: string) {
   const { rows } = await strategyDB().query(
-    `SELECT p.id,p.nombre,p.copy,coalesce(nullif(p.video_con_musica_url,''),p.video_sin_musica_url) url FROM publicaciones p JOIN ads_content_state s ON s.publicacion_id=p.id WHERE p.id=$1 AND p.marca_id=$2 AND s.fingerprint=$3 AND s.approved_fingerprint=$3 AND p.editado=true AND (p.video_aprobado=true OR p.aprobado_cliente_at IS NOT NULL) AND p.archived_at IS NULL AND p.estado<>'archivado' AND EXISTS(SELECT 1 FROM unnest(p.objetivos) o WHERE lower(trim(o)) IN ('ads','anuncio'))`,
+    `SELECT p.id,p.nombre,p.copy,p.estado,coalesce(nullif(p.video_con_musica_url,''),p.video_sin_musica_url) url FROM publicaciones p JOIN ads_content_state s ON s.publicacion_id=p.id JOIN ads_automation_plans a ON a.marca_id=p.marca_id WHERE p.id=$1 AND p.marca_id=$2 AND s.fingerprint=$3 AND ${ELEGIBLE_SQL}`,
     [job.publicacion_id, brandId, job.fingerprint],
   );
-  if (!rows[0]?.url || !rows[0]?.copy?.trim())
+  if (!rows[0]?.url)
     throw new StrategyError(
-      "El video necesita objetivo Ads, edición, aprobación vigente, enlace y copy antes de publicar.",
+      "El video ya no cumple el estado elegido, cambió después de entrar o le falta el enlace del video.",
       409,
     );
   return rows[0] as Row;
@@ -314,6 +327,7 @@ async function update(job: Row, patch: Row) {
           "ad_id",
           "promoted_ad_id",
           "last_action_at",
+          "revision",
         ].includes(k),
     )
   )
@@ -379,6 +393,31 @@ async function advance(plan: Plan, job: Row, creative: Row) {
         "Meta todavía no tiene portada para el video.",
         409,
       );
+    // El agente de Ads revisa copy, título y botón antes de crear el anuncio (una vez por video).
+    if (!job.revision && plan.config.revisarCopy) {
+      let rev: Revision;
+      try {
+        rev = await provider().revisar({
+          marcaId: plan.marca_id,
+          nombre: item.nombre,
+          copy: item.copy,
+          destino: ctx.test.destination,
+          objetivo: ctx.test.goal,
+          ctaActual:
+            creative.object_story_spec?.video_data?.call_to_action?.type ||
+            null,
+          imagen: video.picture,
+        });
+      } catch (e) {
+        if (e instanceof StrategyError && e.status === 429) return;
+        throw e;
+      }
+      await update(job, {
+        revision: rev,
+        detail: "Copy, título y botón revisados por el agente de Ads.",
+      });
+    }
+    const rev = (job.revision as Revision | null) || null;
     const r = await writeOnce(plan, job, "create", "ads_create_ad", {
       ad_set_id: ctx.test.id,
       ad_name: `Distinto · ${item.nombre.slice(0, 150)} · ${job.id}`,
@@ -387,8 +426,9 @@ async function advance(plan: Plan, job: Row, creative: Row) {
           creative,
           job.video_id,
           video.picture,
-          item.copy,
-          item.nombre,
+          rev?.message || item.copy,
+          rev?.title || item.nombre,
+          rev?.cta || null,
         ),
       ),
     });
@@ -439,12 +479,22 @@ async function advance(plan: Plan, job: Row, creative: Row) {
         "UPDATE ads_content_state SET ad_id=$1,account_id=$2,stage='prueba',updated_at=now() WHERE publicacion_id=$3 AND fingerprint=$4",
         [job.ad_id, plan.account_id, job.publicacion_id, job.fingerprint],
       );
+      const rev = (job.revision as Revision | null) || null;
+      await avisar(
+        plan,
+        `${job.id}:publicado`,
+        `✅ Nuevo anuncio prendido en la campaña de testing: «${item.nombre}».` +
+          (rev
+            ? `\nTítulo: ${rev.title}\nBotón: ${rev.cta}\n\n${rev.message}${rev.notas ? `\n\nNota del agente: ${rev.notas}` : ""}`
+            : ""),
+        job.ad_id,
+      );
     }
   }
 }
 export function runAutomation(
   brandId: string,
-  api: AutomationProvider = realProvider,
+  api: Partial<AutomationProvider> = realProvider,
 ) {
   return providers.run(api, () => run(brandId));
 }
@@ -478,6 +528,11 @@ async function run(brandId: string) {
         "UPDATE ads_automation_plans SET last_run_at=now(),last_result=$2 WHERE id=$1",
         [plan.id, result],
       );
+      await avisar(
+        plan,
+        "permiso:ads_management",
+        "⚠️ No puedo subir videos a Ads: falta autorizar la administración de anuncios en Meta (Ads → Automatización).",
+      );
       return result;
     }
     const { context, creative } = await provider().validateAutomation(
@@ -501,7 +556,7 @@ async function run(brandId: string) {
         .length;
     if (room > 0) {
       await c.query(
-        `INSERT INTO ads_automation_jobs(plan_id,publicacion_id,fingerprint,plan_revision) SELECT $1,p.id,s.fingerprint,$2 FROM publicaciones p JOIN ads_content_state s ON s.publicacion_id=p.id WHERE p.marca_id=$3 AND p.editado=true AND (p.video_aprobado=true OR p.aprobado_cliente_at IS NOT NULL) AND s.fingerprint=s.approved_fingerprint AND s.ad_id IS NULL AND p.archived_at IS NULL AND p.estado<>'archivado' AND coalesce(p.copy,'')<>'' AND EXISTS(SELECT 1 FROM unnest(p.objetivos) o WHERE lower(trim(o)) IN ('ads','anuncio')) AND ($4 OR (s.target_campaign_id=$5 AND s.selected_fingerprint=s.fingerprint)) AND NOT EXISTS(SELECT 1 FROM ads_automation_jobs j WHERE j.publicacion_id=p.id AND j.fingerprint=s.fingerprint) ORDER BY p.created_at LIMIT $6 ON CONFLICT DO NOTHING`,
+        `INSERT INTO ads_automation_jobs(plan_id,publicacion_id,fingerprint,plan_revision) SELECT $1,p.id,s.fingerprint,$2 FROM publicaciones p JOIN ads_content_state s ON s.publicacion_id=p.id JOIN ads_automation_plans a ON a.id=$1 AND a.marca_id=p.marca_id WHERE p.marca_id=$3 AND s.ad_id IS NULL AND ${ELEGIBLE_SQL} AND ($4 OR (s.target_campaign_id=$5 AND s.selected_fingerprint=s.fingerprint)) AND NOT EXISTS(SELECT 1 FROM ads_automation_jobs j WHERE j.publicacion_id=p.id AND j.fingerprint=s.fingerprint) ORDER BY p.created_at LIMIT $6 ON CONFLICT DO NOTHING`,
         [
           plan.id,
           plan.revision,
@@ -522,10 +577,19 @@ async function run(brandId: string) {
       try {
         await advance(plan, pending, creative);
       } catch (e) {
-        await update(pending, {
-          state: "blocked",
-          detail: e instanceof Error ? e.message : "Revisión necesaria.",
-        });
+        const detail = e instanceof Error ? e.message : "Revisión necesaria.";
+        await update(pending, { state: "blocked", detail });
+        const nombre = (
+          await c.query("SELECT nombre FROM publicaciones WHERE id=$1", [
+            pending.publicacion_id,
+          ])
+        ).rows[0]?.nombre;
+        await avisar(
+          plan,
+          `${pending.id}:bloqueado`,
+          `⚠️ No pude subir «${nombre || "un video"}» a la campaña de testing: ${detail}`,
+          pending.ad_id,
+        );
       }
     }
     const reading = await provider().liveSamples(context),
@@ -586,6 +650,7 @@ async function run(brandId: string) {
             "UPDATE ads_content_state SET stage='pausado' WHERE publicacion_id=$1 AND ad_id=$2",
             [job.publicacion_id, job.ad_id],
           );
+          await avisar(plan, `${job.id}:pausado`, `⏸️ Pausé un anuncio del testing: ${d.reason}`, job.ad_id);
           changed = true;
         } else if (
           (d?.action === "keep" || job.state === "promoting") &&
@@ -664,6 +729,12 @@ async function run(brandId: string) {
               "UPDATE ads_content_state SET ad_id=$1,stage='ganador' WHERE publicacion_id=$2 AND ad_id=$3",
               [job.promoted_ad_id, job.publicacion_id, job.ad_id],
             );
+            await avisar(
+              plan,
+              `${job.id}:promovido`,
+              "🏆 Un anuncio ganó el testing y ya está activo en la campaña principal; pausé su versión de prueba.",
+              job.promoted_ad_id,
+            );
           }
           changed = true;
         } else if (d?.action === "keep" && job.state === "testing") {
@@ -685,6 +756,35 @@ async function run(brandId: string) {
         changed = true;
       }
     }
+    // Vigilancia del agente de Ads: reglas de aviso sobre cada anuncio en prueba (solo avisan).
+    try {
+      const vigilados = (
+        await c.query(
+          "SELECT j.ad_id,p.nombre FROM ads_automation_jobs j JOIN publicaciones p ON p.id=j.publicacion_id WHERE j.plan_id=$1 AND j.state IN ('testing','kept') AND j.ad_id IS NOT NULL",
+          [plan.id],
+        )
+      ).rows;
+      if (vigilados.length) {
+        const ref =
+          plan.config.costoObjetivo ?? costoReferencia(reading.samples);
+        const lecturas = await provider().alertReadings(
+          context,
+          vigilados.map((v) => v.ad_id),
+        );
+        for (const l of lecturas) {
+          const nombre = vigilados.find((v) => v.ad_id === l.id)?.nombre;
+          for (const av of avisosAnuncio(l, ref, context.currency))
+            await avisar(
+              plan,
+              `${l.id}:${av.regla}`,
+              `${av.grave ? "⚠️" : "📈"} «${nombre || l.id}»: ${av.texto}`,
+              l.id,
+            );
+        }
+      }
+    } catch (e) {
+      console.error("ads vigilancia", e instanceof Error ? e.message : e);
+    }
     const result = {
       at: new Date().toISOString(),
       range: reading.range,
@@ -692,7 +792,7 @@ async function run(brandId: string) {
       budget: "Presupuesto de Meta conservado",
       queue: pending
         ? "Procesando contenido"
-        : "Esperando videos Ads editados, aprobados y con copy",
+        : "Esperando videos con objetivo Video Ads en el estado elegido",
     };
     await c.query(
       "UPDATE ads_automation_plans SET last_run_at=now(),last_result=$2 WHERE id=$1",
