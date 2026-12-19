@@ -11,6 +11,8 @@ import { AnthropicConfig } from './_components/anthropic-config'
 import { InstruccionesComentarios, type MarcaInstr } from './_components/instrucciones-comentarios'
 import { MarcaFactsCard } from './_components/marca-facts-card'
 import { CorreosClientesInput } from './_components/correos-clientes-input'
+import { LlavesAcceso } from './_components/llaves-acceso'
+import { WhatsappQr } from './_components/whatsapp-qr'
 import { listWhatsAppGroups } from '@/lib/integrations/rubi'
 import { getIntegracionesConfig } from './_actions'
 import Link from 'next/link'
@@ -78,6 +80,8 @@ export default async function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      <LlavesAcceso />
 
       <Card><CardHeader><CardTitle>Chats de clientes</CardTitle></CardHeader><CardContent><p className="mb-3 text-sm text-muted-foreground">Revisa las conversaciones de cada marca, su consumo y el seguimiento de la agencia.</p><Link href="/settings/asistente-web" className="font-medium text-violet-600">Administrar chats de clientes →</Link></CardContent></Card>
       <Card><CardHeader><CardTitle>Meta — Ads, Facebook e Instagram</CardTitle></CardHeader><CardContent><p className="mb-3 text-sm text-muted-foreground">Una conexión para la agencia. Selecciona las cuentas que consulta cada marca.</p><Link href="/settings/meta" className="font-medium text-violet-600">Administrar conexión de Meta →</Link></CardContent></Card>
@@ -182,6 +186,8 @@ export default async function SettingsPage() {
       </Card>
 
       {/* WhatsApp config — Migration 015 */}
+      <WhatsappQr />
+
       <Card>
         <CardHeader>
           <CardTitle>📱 Configuración WhatsApp por marca</CardTitle>

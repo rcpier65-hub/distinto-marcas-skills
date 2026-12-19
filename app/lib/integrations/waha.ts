@@ -19,6 +19,8 @@
  *   - GET  /api/sessions/{session}→ estado de la sesión
  */
 
+import { waQrActivo, waQrGrupos, waQrGrupoPorNombre, waQrTexto, waQrImagenUrl } from './wa-qr'
+
 const WAHA_URL = process.env.WAHA_URL ?? ''
 const WAHA_API_KEY = process.env.WAHA_API_KEY ?? ''
 const WAHA_SESSION = process.env.WAHA_SESSION ?? 'default'
@@ -95,6 +97,7 @@ async function resolveChatId(args: {
   if (!needle) {
     return { ok: false, error: 'destino requerido (chatId | group_name | alias | phone)' }
   }
+  if (waQrActivo()) return waQrGrupoPorNombre(needle)
   const groupsRes = await wahaFetch<Record<string, { id: string; subject?: string }>>(
     `/api/${WAHA_SESSION}/groups`,
   )
@@ -127,6 +130,7 @@ export async function wahaSendText(args: {
 }): Promise<WahaResult> {
   const r = await resolveChatId(args)
   if (!r.ok) return r
+  if (waQrActivo()) return waQrTexto({ to: r.data, text: args.text, mentions: args.mentions })
   const body: Record<string, unknown> = {
     chatId: r.data,
     text: args.text,
@@ -167,6 +171,7 @@ export async function wahaSendImage(args: {
 }): Promise<WahaResult> {
   const r = await resolveChatId(args)
   if (!r.ok) return r
+  if (waQrActivo()) return waQrImagenUrl({ to: r.data, imageUrl: args.imageUrl, caption: args.caption })
   const body = {
     chatId: r.data,
     file: { url: args.imageUrl },
@@ -193,6 +198,7 @@ export type WahaGroup = {
 export async function wahaListGroups(): Promise<
   { ok: true; groups: WahaGroup[] } | { ok: false; error: string }
 > {
+  if (waQrActivo()) return waQrGrupos()
   const res = await wahaFetch<
     Record<string, { id: string; subject?: string; size?: number }>
   >(`/api/${WAHA_SESSION}/groups`)

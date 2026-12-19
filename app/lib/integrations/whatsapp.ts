@@ -9,6 +9,8 @@
 //
 // Auth: header X-Secret con shared secret (env WHATSAPP_SHARED_SECRET).
 
+import { waQrActivo, waQrEstado, waQrGrupos, waQrImagenUrl, waQrTexto } from './wa-qr'
+
 const SERVICE_URL = process.env.WHATSAPP_SERVICE_URL ?? ''
 const SHARED_SECRET = process.env.WHATSAPP_SHARED_SECRET ?? ''
 
@@ -70,6 +72,11 @@ export async function getWhatsAppServiceStatus(): Promise<
   { ok: true; status: WhatsAppServiceStatus; connectedAt: string | null; myJid: string | null; hasQr: boolean }
   | { ok: false; error: string }
 > {
+  if (waQrActivo()) {
+    const e = await waQrEstado()
+    if (!e.ok) return e
+    return { ok: true, status: e.data.conectado ? 'connected' : 'qr', connectedAt: null, myJid: e.data.telefono, hasQr: !e.data.conectado }
+  }
   const r = await callService('/status')
   if (!r.ok) return r
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -97,6 +104,7 @@ export type WhatsAppGroup = {
 export async function listWhatsAppGroupsInternal(): Promise<
   { ok: true; groups: WhatsAppGroup[] } | { ok: false; error: string }
 > {
+  if (waQrActivo()) return waQrGrupos()
   const r = await callService('/groups')
   if (!r.ok) return r
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -120,6 +128,10 @@ export async function sendWhatsAppImageInternal(args: {
   caption?: string
   mentions?: string[]
 }): Promise<{ ok: true; messageId: string | null } | { ok: false; error: string }> {
+  if (waQrActivo()) {
+    const q = await waQrImagenUrl({ to: args.chatId, imageUrl: args.imageUrl, caption: args.caption, mentions: args.mentions })
+    return q.ok ? { ok: true, messageId: q.data.messageId } : q
+  }
   const r = await callService('/send/image', {
     method: 'POST',
     body: JSON.stringify(args),
@@ -138,6 +150,10 @@ export async function sendWhatsAppTextInternal(args: {
   text: string
   mentions?: string[]
 }): Promise<{ ok: true; messageId: string | null } | { ok: false; error: string }> {
+  if (waQrActivo()) {
+    const q = await waQrTexto({ to: args.chatId, text: args.text, mentions: args.mentions })
+    return q.ok ? { ok: true, messageId: q.data.messageId } : q
+  }
   const r = await callService('/send/text', {
     method: 'POST',
     body: JSON.stringify(args),
