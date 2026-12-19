@@ -45,8 +45,10 @@ export async function GET(request: Request) {
   const service = createServiceClient() as any
   const { data: vinculos } = await service.from('meta_brand_accounts').select('marca_id').eq('ad_account_id', cuenta)
   const marcas = ((vinculos ?? []) as { marca_id: string }[]).map((v) => v.marca_id)
-  const porMarca = marcas.some((m) => member.marcasAcceso === null || member.marcasAcceso.includes(m))
-  const por360 = SEDES.some((s) => s.cuenta === cuenta) && (member.esDirector || member.puedeMetricas)
+  // Ver métricas exige el módulo Métricas (o dirección) en ambos caminos, no solo el acceso a la marca.
+  const puedeVer = member.esDirector || member.puedeMetricas
+  const porMarca = puedeVer && marcas.some((m) => member.marcasAcceso === null || member.marcasAcceso.includes(m))
+  const por360 = puedeVer && SEDES.some((s) => s.cuenta === cuenta)
   if (!porMarca && !por360) return apiJsonError('Esta cuenta de anuncios no está en Distinto o no tienes acceso', 403)
 
   try {
