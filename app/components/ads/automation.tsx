@@ -179,6 +179,16 @@ export function AutomationControl({ w }: { w: Workspace }) {
               </small>
             </div>
           )}
+          {data.plan?.config.soloNuevos !== false &&
+            data.plan?.config.desde && (
+              <p>
+                Cuentan los videos desde el{" "}
+                {new Date(data.plan.config.desde).toLocaleString("es-PE", {
+                  timeZone: "America/Lima",
+                })}
+                .
+              </p>
+            )}
           <div className="ads-auto-flow">
             Video con objetivo «Video Ads» en estado{" "}
             {TRIGGER_LABEL[data.plan?.config.trigger || "aprobado"]} → Agente
@@ -266,6 +276,9 @@ function AutomationForm({
       data.plan?.config.trigger || "aprobado",
     ),
     [revisar, setRevisar] = useState(data.plan?.config.revisarCopy ?? true),
+    [soloNuevos, setSoloNuevos] = useState(
+      data.plan?.config.soloNuevos ?? true,
+    ),
     [aviso, setAviso] = useState(data.plan?.config.avisoWhatsapp || ""),
     [costo, setCosto] = useState(
       data.plan?.config.costoObjetivo ? String(data.plan.config.costoObjetivo) : "",
@@ -282,6 +295,7 @@ function AutomationForm({
     maxTests: max,
     trigger,
     revisarCopy: revisar,
+    soloNuevos,
     avisoWhatsapp: aviso.trim() || null,
     costoObjetivo: costo.trim() ? Number(costo) : null,
   });
@@ -429,6 +443,16 @@ function AutomationForm({
             onChange={(e) => setRevisar(e.target.checked)}
           />{" "}
           El agente de Ads revisa copy, título y botón antes de publicar
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            disabled={disabled}
+            checked={soloNuevos}
+            onChange={(e) => setSoloNuevos(e.target.checked)}
+          />{" "}
+          Solo videos que lleguen al estado desde que se activa (los anteriores
+          no entran)
         </label>
         <label>
           <input

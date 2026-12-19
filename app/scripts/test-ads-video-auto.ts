@@ -5,6 +5,7 @@ import {
   ctaOpciones,
   revisionSchema,
   parseRevision,
+  fijarDesde,
   type AdReading,
 } from "../lib/ads/automation-model";
 
@@ -54,4 +55,14 @@ assert.ok(ok.ok && ok.data.title === "Regalos únicos");
 assert.ok(!parseRevision('{"message":"Escríbenos y te ayudamos a elegir 💬","title":"Hola","cta":"SHOP_NOW"}', ["WHATSAPP_MESSAGE"]).ok);
 assert.ok(!parseRevision("sin json", ["SHOP_NOW"]).ok);
 assert.ok(!parseRevision('{"message":"Escríbenos y te ayudamos a elegir","title":"Hola","cta":"SHOP_NOW","extra":1}', ["SHOP_NOW"]).ok);
+// Solo videos nuevos: la fecha se fija al activar y se conserva mientras siga activo.
+const T = new Date("2026-12-18T15:00:00.000Z"), antes = "2026-12-01T00:00:00.000Z";
+assert.equal(old.soloNuevos, true);
+assert.equal(fijarDesde({ soloNuevos: true }, true, null, T), T.toISOString()); // primera activación
+assert.equal(fijarDesde({ soloNuevos: true }, true, { enabled: true, config: { soloNuevos: true, desde: antes } }, T), antes); // sigue activo
+assert.equal(fijarDesde({ soloNuevos: true }, true, { enabled: false, config: { soloNuevos: true, desde: antes } }, T), T.toISOString()); // reactivado
+assert.equal(fijarDesde({ soloNuevos: true }, false, null, T), null); // guardado detenido: aún no cuenta
+assert.equal(fijarDesde({ soloNuevos: false }, true, null, T), null); // incluye anteriores
+assert.equal(fijarDesde({ soloNuevos: true }, true, { enabled: true, config: { soloNuevos: false, desde: null } }, T), T.toISOString()); // pasa a solo nuevos
+assert.equal(fijarDesde({ soloNuevos: true }, true, { enabled: true, config: {} }, T), T.toISOString()); // plan antiguo sin fecha
 console.log("test-ads-video-auto: ok");

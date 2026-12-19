@@ -24,6 +24,10 @@ export const automationSchema = z
       .default(null),
     // Costo por resultado objetivo (moneda de la cuenta). Si falta, se usa el promedio del conjunto.
     costoObjetivo: z.number().positive().max(100000).nullable().default(null),
+    // Solo videos que llegan al estado elegido desde que se activa la automatización (los anteriores no entran).
+    soloNuevos: z.boolean().default(true),
+    // Momento desde el que cuentan los videos; lo fija el servidor al activar, no el navegador.
+    desde: z.iso.datetime({ offset: true }).nullable().default(null),
   })
   .strict()
   .superRefine((v, ctx) => {
@@ -256,7 +260,24 @@ export const ELEGIBLE_SQL = `p.archived_at IS NULL AND p.estado<>'archivado' AND
   WHEN 'editado' THEN true
   WHEN 'publicado' THEN p.estado='publicado'
   ELSE (p.video_aprobado=true OR p.aprobado_cliente_at IS NOT NULL) AND s.approved_fingerprint=s.fingerprint END
- AND (coalesce(p.copy,'')<>'' OR coalesce((a.config->>'revisarCopy')::boolean,true))`;
+ AND (coalesce(p.copy,'')<>'' OR coalesce((a.config->>'revisarCopy')::boolean,true))
+ AND (NOT coalesce((a.config->>'soloNuevos')::boolean,true)
+  OR (a.config->>'desde' IS NOT NULL AND s.updated_at >= (a.config->>'desde')::timestamptz))`;
+
+// Fecha desde la que cuentan los videos: se conserva mientras el flujo siga activo con la misma regla;
+// al activar de nuevo (o pasar a «solo nuevos») empieza a contar desde ahora.
+export function fijarDesde(
+  nuevo: Pick<AutomationConfig, "soloNuevos">,
+  enabled: boolean,
+  anterior: { enabled: boolean; config: Partial<AutomationConfig> } | null,
+  ahora = new Date(),
+): string | null {
+  if (!nuevo.soloNuevos) return null;
+  const previo = anterior?.config.soloNuevos !== false ? anterior?.config.desde : null;
+  if (anterior?.enabled && previo) return previo;
+  if (!enabled) return previo ?? null;
+  return ahora.toISOString();
+}
 
 // Lee la respuesta del agente: busca el JSON, valida formato y que el botón sea compatible.
 export function parseRevision(

@@ -10,6 +10,7 @@ import {
   automationSchema,
   relativeDecisions,
   ELEGIBLE_SQL,
+  fijarDesde,
   avisosAnuncio,
   costoReferencia,
   type AutomationConfig,
@@ -110,6 +111,7 @@ export async function saveAutomation(
         "La configuración cambió. Actualiza primero.",
         409,
       );
+    config.desde = fijarDesde(config, enabled, old || null);
     if (old && old.context.signature !== context.signature) {
       const exists = await db.query(
         "SELECT 1 FROM ads_automation_jobs WHERE plan_id=$1 LIMIT 1",
